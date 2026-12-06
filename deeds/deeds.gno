@@ -20,10 +20,12 @@ import (
 
 // Buy claims an empty plot or buys an owned one, and sets your price for it.
 // Send the cost plus a tax deposit; anything above the cost is your deposit.
-func Buy(cur realm, world, x, y int, newPrice int64) {
+// maxCost is the most you will pay for the plot (pass the price you saw):
+// if its owner raises the price first, the buy fails and nothing is spent.
+func Buy(cur realm, world, x, y int, newPrice, maxCost int64) {
 	caller := userCaller(cur)
 	must(enter(world - 1))
-	out, err := buy(caller, x, y, newPrice, sentUgnot(), runtime.ChainHeight())
+	out, err := buy(caller, x, y, newPrice, maxCost, sentUgnot(), runtime.ChainHeight())
 	must(err)
 	pay(cur, out)
 	chain.Emit("Buy", "world", ufmt.Sprintf("%d", world), "x", ufmt.Sprintf("%d", x), "y", ufmt.Sprintf("%d", y),
@@ -96,11 +98,14 @@ func Tend(cur realm, world, x, y int) {
 func Claim(cur realm) {
 	caller := userCaller(cur)
 	requireNoSend()
+	seated := seatOf(caller) >= 0
 	out, err := claim(caller, runtime.ChainHeight())
 	must(err)
 	pay(cur, out)
 	chain.Emit("Claim", "owner", caller.String(), "amount", ufmt.Sprintf("%d", out[0].amount))
-	wd.txCount++
+	if seated { // claim selected the caller's world; otherwise no world was touched
+		wd.txCount++
+	}
 }
 
 // Poke collects tax from every plot and forecloses any that ran out of deposit.

@@ -49,7 +49,7 @@ func Render(path string) string {
 	return renderHome()
 }
 
-// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v2
+// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v3
 func base() string {
 	return strings.TrimPrefix(unsafe.CurrentRealm().PkgPath(), "gno.land")
 }
@@ -266,7 +266,7 @@ func renderPlot(x, y int) string {
 		return out
 	}
 
-	owed := owedTax(p, h)
+	owed, _ := owedTax(p, h)
 	dep := p.Deposit - owed
 	tmp := *p
 	tmp.Deposit = dep
@@ -322,7 +322,7 @@ func renderPlot(x, y int) string {
 }
 
 // WebAppURL is the playable web client. Empty hides the link.
-const WebAppURL = "https://galaxygaming9999-hub.github.io/tavern-deeds/"
+const WebAppURL = "https://tavern-deeds.vercel.app"
 
 const (
 	SuggestedClaimPrice  int64 = 5_000_000 // what the claim link pre-fills

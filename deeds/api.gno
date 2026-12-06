@@ -116,7 +116,7 @@ func renderState(h int64) string {
 			b.WriteString(",")
 		}
 		first = false
-		owed := owedTax(p, h)
+		owed, _ := owedTax(p, h)
 		b.WriteString(`{"x":`)
 		b.WriteString(strconv.Itoa(i % Size))
 		b.WriteString(`,"y":`)

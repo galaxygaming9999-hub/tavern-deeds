@@ -51,7 +51,7 @@ func checkSolvent(t *testing.T, l *ledger) {
 
 func mustBuy(t *testing.T, l *ledger, who address, x, y int, price, sent, h int64) []transfer {
 	t.Helper()
-	out, err := buy(who, x, y, price, sent, h)
+	out, err := buy(who, x, y, price, sent, sent, h)
 	if err != nil {
 		t.Fatalf("buy (%d,%d) failed: %s", x, y, err.Error())
 	}
@@ -246,18 +246,18 @@ func TestOwnerActions(t *testing.T) {
 
 func TestErrors(t *testing.T) {
 	resetState()
-	_, err := buy(alice, 12, 0, 5*gnot, 2*gnot, 0)
+	_, err := buy(alice, 12, 0, 5*gnot, 2*gnot, 2*gnot, 0)
 	expectErr(t, err, "off the board")
-	_, err = buy(alice, 0, 0, 1, 2*gnot, 0)
+	_, err = buy(alice, 0, 0, 1, 2*gnot, 2*gnot, 0)
 	expectErr(t, err, "price must be")
-	_, err = buy(alice, 0, 0, 5*gnot, MinPrice, 0)
+	_, err = buy(alice, 0, 0, 5*gnot, MinPrice, MinPrice, 0)
 	expectErr(t, err, "send at least")
 
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 0)
-	_, err = buy(alice, 0, 0, 6*gnot, 10*gnot, 1)
+	_, err = buy(alice, 0, 0, 6*gnot, 10*gnot, 10*gnot, 1)
 	expectErr(t, err, "already own")
-	_, err = buy(bob, 0, 0, 6*gnot, 5*gnot, 1) // price 5 + deposit needed
+	_, err = buy(bob, 0, 0, 6*gnot, 5*gnot, 5*gnot, 1) // price 5 + deposit needed
 	expectErr(t, err, "send at least")
 	_, err = withdraw(alice, 0, 0, 999*gnot, 1)
 	expectErr(t, err, "below your deposit")
@@ -462,4 +462,57 @@ func TestFullBoardRender(t *testing.T) {
 	if !strings.Contains(Render(""), "data:image/svg+xml") {
 		t.Fatalf("full board should render")
 	}
+}
+
+// Settling every block must cost a lot exactly what settling once does: the
+// fraction of a ugnot each settlement leaves over is carried, not dropped.
+func TestTaxNotLostToFrequentSettling(t *testing.T) {
+	const span = 3_000
+	run := func(every int64) (int64, int64) {
+		resetState()
+		l := &ledger{}
+		mustBuy(t, l, alice, 0, 0, MinPrice, MinPrice+5*gnot, 0) // 1 GNOT lot: 0.85 ugnot of tax a block
+		mustBuy(t, l, bob, 1, 0, 7_300_001, MinPrice+5*gnot, 0)  // an awkward price
+		for h := every; h <= span; h += every {
+			settleAll(h)
+		}
+		settleAll(span)
+		checkSolvent(t, l)
+		return wd.plots[0].TaxPaid, wd.plots[1].TaxPaid
+	}
+	a1, b1 := run(span)
+	a2, b2 := run(1)
+	a3, b3 := run(7)
+	if a1 != PeriodTax(MinPrice)*span/PeriodBlocks || b1 != PeriodTax(7_300_001)*span/PeriodBlocks {
+		t.Fatalf("settled once: tax %d and %d", a1, b1)
+	}
+	if a2 != a1 || b2 != b1 || a3 != a1 || b3 != b1 {
+		t.Fatalf("tax depends on how often lots are settled: once %d/%d, every block %d/%d, every 7 blocks %d/%d", a1, b1, a2, b2, a3, b3)
+	}
+}
+
+// An owner who raises the price just before a buy lands cannot take the
+// buyer's deposit: the buy fails at the buyer's limit, and nothing changes.
+func TestBuyRespectsMaxCost(t *testing.T) {
+	resetState()
+	l := &ledger{}
+	mustBuy(t, l, alice, 2, 2, 5*gnot, MinPrice+gnot, 100)
+	if err := setPrice(alice, 2, 2, 6*gnot, 101); err != nil { // the front-run
+		t.Fatal(err.Error())
+	}
+	_, err := buy(bob, 2, 2, 8*gnot, 5*gnot, 8*gnot, 101)
+	expectErr(t, err, "above your limit")
+	if p := wd.plots[2*Size+2]; p.Owner != alice || p.Price != 6*gnot {
+		t.Fatalf("a refused buy changed the lot: %+v", p)
+	}
+	out, err := buy(bob, 2, 2, 8*gnot, 6*gnot, 8*gnot, 101)
+	if err != nil {
+		t.Fatal(err.Error())
+	}
+	l.in += 8 * gnot
+	l.pays(out)
+	if wd.plots[2*Size+2].Owner != bob {
+		t.Fatalf("buy at the new price should go through")
+	}
+	checkSolvent(t, l)
 }

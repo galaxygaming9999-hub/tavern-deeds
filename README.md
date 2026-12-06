@@ -72,7 +72,7 @@ Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/
 
 | Function | Coins to send | What it does |
 |---|---|---|
-| `Buy(world, x, y, newPrice)` | cost + deposit | Claim an empty lot (cost 1 GNOT) or buy an owned one (cost = its price). Anything above the cost becomes your deposit, which must cover at least one period of tax at `newPrice`. |
+| `Buy(world, x, y, newPrice, maxCost)` | cost + deposit | Claim an empty lot (cost 1 GNOT) or buy an owned one (cost = its price). Anything above the cost becomes your deposit, which must cover at least one period of tax at `newPrice`. `maxCost` is the most you will pay: if the owner raises the price first, the buy fails. (v3; v2's `Buy` has no `maxCost`.) |
 | `SetPrice(world, x, y, newPrice)` | none | Change your lot's price. |
 | `TopUp(world, x, y)` | any | Add to your lot's deposit. |
 | `Withdraw(world, x, y, amount)` | none | Take part of your deposit back. |
@@ -120,8 +120,8 @@ A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through bo
 
 | | |
 |---|---|
-| Realm tests | 22 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
-| Package tests | 11 tests for the harberger package, plus the parity test against the realm's engine (400 actions, about 300 of them successful moves) |
+| Realm tests | 24 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Package tests | 13 tests for the harberger package, plus the parity test against the realm's engine (400 actions, about 300 of them successful moves) |
 | Solvency | `TestSolvencyUnderChurn` runs 300 mixed actions and checks after every step that the realm holds exactly what it owes |
 | Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
 | Demo rules | 21 checks run the realm's own test scenarios against the demo chain's TypeScript port, also in CI |
@@ -167,19 +167,19 @@ cd gno
 make install          # installs gno, gnokey and gnodev
 ```
 
-**Realm tests** (22 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
+**Realm tests** (24 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
 
 ```sh
 cd deeds
 gno test -v .
 ```
 
-On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2` and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2` from `gno/examples`.
+On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3` (and `harberger/` to `gno/examples/gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`) and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3` from `gno/examples`.
 
 **Local chain with the realm loaded** (gnoweb on http://localhost:8888, RPC on 26657):
 
 ```sh
-gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 \
+gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3 \
   -add-account <your-test-address>=100000000000ugnot
 ```
 
@@ -207,7 +207,7 @@ Use throwaway keys only.
 ```sh
 gnokey maketx addpkg \
   -pkgdir ./deeds \
-  -pkgpath gno.land/r/<your-address>/village/tavern/v2 \
+  -pkgpath gno.land/r/<your-address>/village/tavern/v3 \
   -gas-fee 1000000ugnot -gas-wanted 250000000 \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
   <your-key-name>
@@ -218,6 +218,16 @@ Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the vil
 **The gnoweb picture.** `deeds/scene.gno` is generated from the game's own sprites, so the on-chain village looks like the game. After changing the art in `web/src/game/`, run `npx tsx scripts/scene/gen.ts ../deeds/scene.gno` from `web/`.
 
 **Web app.** `npm run build` in `web/` writes a static site to `web/dist` (relative paths, so it works from any sub-folder). The GitHub Actions workflow in `.github/workflows/pages.yml` builds and publishes it to GitHub Pages on every push to `main`. To point it at another realm, set the `VITE_*` variables from `web/.env.example` at build time.
+
+## Security
+
+A review in December 2026 found and fixed these:
+
+- **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. Against v2, the web app buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
+- **Tax lost to rounding (fixed in v3).** v2 rounded each settlement's tax down to whole ugnot but still marked the blocks as paid, so a world settled every block collected no tax on cheap lots. v3 carries the fraction to the next settlement: settling often costs exactly what settling rarely does. The harberger package had the same two issues and is fixed in v1.
+- **Clickjacking (fixed in the web app).** The game wallet signs without a pop-up, so the app refuses to run inside another site's frame, and Vercel sends `frame-ancestors 'none'`, `X-Frame-Options: DENY` and a strict Content Security Policy (scripts from the site only, the Onyx RPC as the one network target).
+
+`web/scripts/exploit-check.ts` replays both realm issues against the demo chain's port of the rules and checks they are closed. The game wallet's key is kept unencrypted in the browser: it is a testnet wallet, so keep only testnet GNOT in it.
 
 ## Ideas for next
 

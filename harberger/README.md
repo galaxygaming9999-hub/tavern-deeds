@@ -7,14 +7,14 @@ Each holder names their lot's price and pays tax on that price every period, fro
 It is the money engine of [Tavern Deeds](https://github.com/galaxygaming9999-hub/tavern-deeds), extracted so other realms can use it for land, billboards, names, seats or anything scarce that should go to whoever values it most.
 
 ```go
-import "gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0"
+import "gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1"
 
 var market = harberger.New(harberger.DefaultConfig(), 144)
 
-func Buy(cur realm, lot int, newPrice int64) {
+func Buy(cur realm, lot int, newPrice, maxCost int64) {
 	caller := runtime.PreviousRealm().Address()
 	sent := banker.OriginSend().AmountOf("ugnot")
-	out, err := market.Buy(caller, lot, newPrice, sent, runtime.ChainHeight())
+	out, err := market.Buy(caller, lot, newPrice, maxCost, sent, runtime.ChainHeight())
 	if err != nil {
 		panic(err)
 	}
@@ -24,7 +24,7 @@ func Buy(cur realm, lot int, newPrice int64) {
 
 ## What it does
 
-- **Buy** claims an empty lot for the claim fee, or buys a held lot at its price. Anything sent above the cost becomes the deposit. The seller gets the price plus what is left of their deposit.
+- **Buy** claims an empty lot for the claim fee, or buys a held lot at its price. Anything sent above the cost becomes the deposit. The seller gets the price plus what is left of their deposit. `maxCost` is the most the buyer will pay: if the holder raises the price before the buy lands, the buy fails instead of taking the buyer's deposit.
 - **SetPrice**, **TopUp**, **Withdraw** and **Abandon** are the holder's controls.
 - **Claim** pays out a holder's dividends.
 - **Settle** charges every lot its tax up to a block and forecloses lots whose deposit ran out. Every action settles first, so no keeper bot is needed.

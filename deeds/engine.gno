@@ -48,6 +48,7 @@ type Plot struct {
 	Price       int64 // self-assessed price; anyone may buy at this price
 	Deposit     int64 // prepaid tax escrow
 	LastHeight  int64 // tax is settled up to this block
+	TaxRem      int64 // tax accrued below one ugnot, in 1/PeriodBlocks ugnot
 	DivSnapshot int64 // accPerPlot when dividends were last credited
 	PaidFor     int64 // what the current owner paid
 	TaxPaid     int64 // tax paid by the current owner
@@ -69,16 +70,16 @@ type transfer struct {
 // full, the next newcomer opens a new one.
 type World struct {
 	plots       []*Plot
-	owned       int   // number of plots with an owner
-	accPerPlot  int64 // cumulative dividend paid per owned plot
-	dust        int64 // undistributed remainder, carried to the next distribution
+	owned       int       // number of plots with an owner
+	accPerPlot  int64     // cumulative dividend paid per owned plot
+	dust        int64     // undistributed remainder, carried to the next distribution
 	earned      *avl.Tree // address -> lifetime earnings here (dividends + sale profit)
 	totalTax    int64
 	totalFees   int64
 	totalVolume int64
 	totalSales  int
 	totalTends  int
-	txCount     int       // successful calls to any public action in this world
+	txCount     int // successful calls to any public action in this world
 	activity    []string
 	holders     int       // different addresses holding at least one lot here
 	lotsOf      *avl.Tree // address -> lots held here
@@ -220,25 +221,30 @@ func MinDeposit(price int64) int64 {
 }
 
 // owedTax is the tax accrued on p between its last settlement and height h,
-// capped at the plot's deposit.
-func owedTax(p *Plot, h int64) int64 {
+// capped at the plot's deposit, and the fraction of a ugnot left over (in
+// 1/PeriodBlocks ugnot), which the next settlement carries on. Carrying it
+// means settling often costs exactly as much as settling rarely.
+func owedTax(p *Plot, h int64) (int64, int64) {
 	blocks := h - p.LastHeight
 	if blocks <= 0 {
-		return 0
+		return 0, p.TaxRem
 	}
 	pt := PeriodTax(p.Price)
 	if pt <= 0 {
-		return 0
+		return 0, p.TaxRem
 	}
-	// Guard against overflow: if the deposit is surely exhausted, take all of it.
+	// If the deposit is surely exhausted, take all of it.
 	if blocks/PeriodBlocks >= p.Deposit/pt+1 {
-		return p.Deposit
+		return p.Deposit, 0
 	}
-	tax := pt * blocks / PeriodBlocks
-	if tax > p.Deposit {
-		tax = p.Deposit
+	// Whole periods, then the part period with the carried remainder: no
+	// product here can overflow.
+	part := pt*(blocks%PeriodBlocks) + p.TaxRem
+	tax := pt*(blocks/PeriodBlocks) + part/PeriodBlocks
+	if tax >= p.Deposit {
+		return p.Deposit, 0
 	}
-	return tax
+	return tax, part % PeriodBlocks
 }
 
 // blocksLeft estimates how many blocks the deposit covers at the current price.
@@ -306,7 +312,8 @@ func settleAll(h int64) {
 		if p == nil {
 			continue
 		}
-		tax := owedTax(p, h)
+		tax, rem := owedTax(p, h)
+		p.TaxRem = rem
 		p.Deposit -= tax
 		p.TaxPaid += tax
 		if h > p.LastHeight {
@@ -340,7 +347,9 @@ func ownedPlot(caller address, i int) (*Plot, error) {
 
 // buy claims an empty plot (for MinPrice, paid to all holders) or buys an owned
 // plot at its owner's price. Whatever is sent above the cost becomes the deposit.
-func buy(caller address, x, y int, newPrice, sent, h int64) ([]transfer, error) {
+// maxCost is the most the buyer will pay: if the owner raised the price before
+// this buy landed, it fails instead of taking the buyer's deposit.
+func buy(caller address, x, y int, newPrice, maxCost, sent, h int64) ([]transfer, error) {
 	i, err := index(x, y)
 	if err != nil {
 		return nil, err
@@ -357,6 +366,9 @@ func buy(caller address, x, y int, newPrice, sent, h int64) ([]transfer, error) 
 			return nil, errors.New("you already own this plot: use SetPrice to change its price")
 		}
 		cost = p.Price
+	}
+	if cost > maxCost {
+		return nil, errors.New("the price is now " + fmtGnot(cost) + ", above your limit of " + fmtGnot(maxCost))
 	}
 	// One world at a time, and at most MaxHolders holders per world.
 	if s := seatOf(caller); s >= 0 && worlds[s] != wd {

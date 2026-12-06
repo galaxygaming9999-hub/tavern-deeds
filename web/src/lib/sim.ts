@@ -39,6 +39,7 @@ type Plot = {
   price: number
   deposit: number
   lastHeight: number
+  taxRem: number // tax accrued below one ugnot, in 1/PERIOD ugnot
   divSnapshot: number
   paidFor: number
   taxPaid: number
@@ -116,13 +117,17 @@ function short(a: string): string {
 const periodTax = (price: number) => idiv(price * TAX_BPS, 10_000)
 const minDeposit = (price: number) => periodTax(price) * MIN_DEPOSIT_PERIODS
 
-function owedTax(p: Plot, h: number): number {
+/** Tax owed and the sub-ugnot remainder carried to the next settlement (engine.gno owedTax). */
+function owedTax(p: Plot, h: number): [number, number] {
   const blocks = h - p.lastHeight
-  if (blocks <= 0) return 0
+  if (blocks <= 0) return [0, p.taxRem]
   const pt = periodTax(p.price)
-  if (pt <= 0) return 0
-  if (idiv(blocks, PERIOD) >= idiv(p.deposit, pt) + 1) return p.deposit
-  return Math.min(idiv(pt * blocks, PERIOD), p.deposit)
+  if (pt <= 0) return [0, p.taxRem]
+  if (idiv(blocks, PERIOD) >= idiv(p.deposit, pt) + 1) return [p.deposit, 0]
+  const part = pt * (blocks % PERIOD) + p.taxRem
+  const tax = pt * idiv(blocks, PERIOD) + idiv(part, PERIOD)
+  if (tax >= p.deposit) return [p.deposit, 0]
+  return [tax, part % PERIOD]
 }
 
 class RealmError extends Error {}
@@ -220,7 +225,8 @@ class Realm {
     let collected = 0
     this.wd.plots.forEach((p, i) => {
       if (!p) return
-      const tax = owedTax(p, h)
+      const [tax, rem] = owedTax(p, h)
+      p.taxRem = rem
       p.deposit -= tax
       p.taxPaid += tax
       if (h > p.lastHeight) p.lastHeight = h
@@ -244,7 +250,7 @@ class Realm {
   }
 
   // ---- actions (engine.gno) ----
-  buy(caller: string, x: number, y: number, newPrice: number, sent: number, h: number): Transfer[] {
+  buy(caller: string, x: number, y: number, newPrice: number, maxCost: number, sent: number, h: number): Transfer[] {
     const i = this.index(x, y)
     this.checkPrice(newPrice)
     this.settleAll(h)
@@ -254,6 +260,7 @@ class Realm {
       if (p.owner === caller) fail('you already own this plot: use SetPrice to change its price')
       cost = p.price
     }
+    if (cost > maxCost) fail(`the price is now ${fmtG(cost)}, above your limit of ${fmtG(maxCost)}`)
     const s = this.seatOf(caller)
     if (s >= 0 && this.s.worlds[s] !== this.wd) fail(`your lots are in world ${s + 1}: you hold lots in one world at a time`)
     if ((this.wd.lotsOf[caller] ?? 0) === 0 && this.wd.holders >= MAX_HOLDERS) {
@@ -282,7 +289,7 @@ class Realm {
     this.wd.totalVolume += cost
     this.gainLot(caller)
     this.wd.plots[i] = {
-      owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, divSnapshot: this.wd.acc,
+      owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, taxRem: 0, divSnapshot: this.wd.acc,
       paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0,
     }
     return out
@@ -373,7 +380,7 @@ class Realm {
     switch (method) {
       case 'Buy':
         this.enter(n(0) - 1)
-        out = this.buy(caller, n(1), n(2), n(3), send, h)
+        out = this.buy(caller, n(1), n(2), n(3), n(4), send, h)
         break
       case 'SetPrice':
         this.mustView(n(0))
@@ -432,7 +439,7 @@ class Realm {
     const plots: BoardState['plots'] = []
     w.plots.forEach((p, i) => {
       if (!p) return
-      const owed = owedTax(p, h)
+      const [owed] = owedTax(p, h)
       plots.push({
         x: i % SIZE, y: Math.floor(i / SIZE), owner: p.owner, price: p.price, deposit: p.deposit - owed,
         paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: w.acc - p.divSnapshot, acquired: p.acquired,
@@ -548,7 +555,7 @@ class SimChain {
         // a wilted crop was last tended more than a tax period ago
         const h = wilts ? START_HEIGHT - 58_000 + Math.floor(r() * 8_000) : START_HEIGHT - 58_000 + Math.floor(r() * 50_000)
         const tends = wilts ? 4 + Math.floor(r() * 6) : [0, 1, 2, 4, 7, 12, 18, 26, 34, 41][Math.floor(r() * 10)]
-        evs.push({ h, run: () => realm.call(b, 'Buy', ['1', String(x), String(y), String(price)], 0, h) })
+        evs.push({ h, run: () => realm.call(b, 'Buy', ['1', String(x), String(y), String(price), String(MAX_PRICE)], 0, h) })
         if (r() < 0.6) {
           const e = PALETTE[Math.floor(r() * PALETTE.length)]
           const l = LABELS[Math.floor(r() * LABELS.length)]
@@ -571,7 +578,7 @@ class SimChain {
           const i = w.plots.findIndex((p, j) => p && p.owner !== buyer && j % 5 === k % 5)
           if (i < 0) return
           const p = w.plots[i]!
-          realm.call(buyer, 'Buy', ['1', String(i % SIZE), String(Math.floor(i / SIZE)), String(p.price * 2)], 0, h)
+          realm.call(buyer, 'Buy', ['1', String(i % SIZE), String(Math.floor(i / SIZE)), String(p.price * 2), String(p.price)], 0, h)
         },
       })
     }
@@ -689,7 +696,7 @@ class SimChain {
       if (empty.length && (w.lotsOf[bot] ?? 0) < 3) {
         const i = empty[Math.floor(r() * empty.length)]
         const price = (2 + Math.floor(r() * 10)) * 1_000_000
-        push(bot, 'Buy', ['1', ...xy(i), String(price)], MIN_PRICE + periodTax(price) * 20)
+        push(bot, 'Buy', ['1', ...xy(i), String(price), String(MIN_PRICE)], MIN_PRICE + periodTax(price) * 20)
       }
     }
     if (botLots.length && r() < 0.03) {
@@ -707,7 +714,7 @@ class SimChain {
         if (bot) {
           const price = e.p.price * 2 + 1_000_000
           this.lastBotBuyOf.set(e.p.owner, h)
-          push(bot, 'Buy', ['1', ...xy(e.i), String(price)], e.p.price + periodTax(price) * 20)
+          push(bot, 'Buy', ['1', ...xy(e.i), String(price), String(e.p.price)], e.p.price + periodTax(price) * 20)
         }
       }
     }

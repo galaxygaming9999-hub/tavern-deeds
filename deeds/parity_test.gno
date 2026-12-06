@@ -3,7 +3,7 @@ package tavern
 import (
 	"testing"
 
-	"gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0"
+	"gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1"
 )
 
 // The harberger package is this realm's money rules, extracted for other
@@ -47,8 +47,8 @@ func TestHarbergerPackageParity(t *testing.T) {
 			settleAll(h)
 			m.Settle(h)
 			sent := m.Cost(i) + m.MinDeposit(price) + int64(step%5)*gnot/2
-			a, errA := buy(who, x, y, price, sent, h)
-			b, errB := m.Buy(who, i, price, sent, h)
+			a, errA := buy(who, x, y, price, sent, sent, h)
+			b, errB := m.Buy(who, i, price, sent, sent, h)
 			if sameErr(step, errA, errB) {
 				sameOut(step, a, b)
 			}

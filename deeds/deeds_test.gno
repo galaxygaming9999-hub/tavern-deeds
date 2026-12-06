@@ -12,7 +12,7 @@ import (
 	"gno.land/p/nt/uassert/v0"
 )
 
-var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2")
+var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3")
 
 // withCoins makes the next call carry amount ugnot. IssueCoins plays the part
 // of the bank transfer a real MsgCall makes. The caller must be set with
@@ -40,7 +40,7 @@ func TestWalletFlow(cur realm, t *testing.T) {
 	// Alice claims (0,0) at 5 GNOT: 1 GNOT fee + 0.1 GNOT deposit.
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 1, 0, 0, 5_000_000)
+	Buy(cross(cur), 1, 0, 0, 5_000_000, 100_000_000_000)
 	owner, price := PlotOwner(1, 0, 0)
 	uassert.Equal(t, a, owner)
 	uassert.Equal(t, int64(5_000_000), price)
@@ -48,7 +48,7 @@ func TestWalletFlow(cur realm, t *testing.T) {
 	// Bob buys at alice's price and reprices to 8 GNOT.
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(5_200_000)
-	Buy(cross(cur), 1, 0, 0, 8_000_000)
+	Buy(cross(cur), 1, 0, 0, 8_000_000, 100_000_000_000)
 	owner, price = PlotOwner(1, 0, 0)
 	uassert.Equal(t, b, owner)
 	uassert.Equal(t, int64(8_000_000), price)
@@ -95,12 +95,12 @@ func TestWalletErrors(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(500_000)
 	uassert.AbortsWithMessage(t, cur, "send at least 1.1 GNOT (cost 1 GNOT + deposit 0.1 GNOT)", func() {
-		Buy(cross(cur), 1, 0, 0, 5_000_000)
+		Buy(cross(cur), 1, 0, 0, 5_000_000, 100_000_000_000)
 	})
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 1, 0, 0, 5_000_000)
+	Buy(cross(cur), 1, 0, 0, 5_000_000, 100_000_000_000)
 
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(0)
@@ -133,7 +133,7 @@ func TestWalletTend(cur realm, t *testing.T) {
 	a := testutils.TestAddress("tend-alice")
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 1, 4, 4, 5_000_000)
+	Buy(cross(cur), 1, 4, 4, 5_000_000, 100_000_000_000)
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(0)

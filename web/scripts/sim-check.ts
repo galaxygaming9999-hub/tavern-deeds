@@ -21,15 +21,15 @@ function expectErr(fn: () => unknown, part: string): boolean {
 
 { // TestClaimFeeGoesToHolders
   const r = T.realm()
-  r.buy(alice, 0, 0, 5 * G, 2 * G, 100)
-  r.buy(bob, 1, 0, 5 * G, 2 * G, 100)
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 100)
+  r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 100)
   check('claim fee goes to holders', r.pendingFor(alice) === 2 * T.MIN_PRICE && r.pendingFor(bob) === 0)
 }
 { // TestBuyout
   const r = T.realm()
-  r.buy(alice, 2, 2, 5 * G, T.MIN_PRICE + G, 100)
+  r.buy(alice, 2, 2, 5 * G, T.MIN_PRICE + G, T.MIN_PRICE + G, 100)
   const h = 100 + T.PERIOD / 2
-  const out = r.buy(bob, 2, 2, 8 * G, 5 * G + G, h)
+  const out = r.buy(bob, 2, 2, 8 * G, 5 * G + G, 5 * G + G, h)
   const want = 5 * G + G - T.periodTax(5 * G) / 2
   const p = r.wd.plots[2 * T.SIZE + 2]!
   check('buyout pays the seller price + deposit left', out.length === 1 && out[0].to === alice && out[0].amount === want, JSON.stringify(out))
@@ -38,8 +38,8 @@ function expectErr(fn: () => unknown, part: string): boolean {
 }
 { // TestTaxIsSharedByHolders
   const r = T.realm()
-  r.buy(alice, 0, 0, 10 * G, T.MIN_PRICE + 5 * G, 0)
-  r.buy(bob, 1, 0, 10 * G, T.MIN_PRICE + 5 * G, 0)
+  r.buy(alice, 0, 0, 10 * G, T.MIN_PRICE + 5 * G, T.MIN_PRICE + 5 * G, 0)
+  r.buy(bob, 1, 0, 10 * G, T.MIN_PRICE + 5 * G, T.MIN_PRICE + 5 * G, 0)
   const before = r.pendingFor(alice) + r.pendingFor(bob)
   r.settleAll(T.PERIOD)
   const tax = 2 * T.periodTax(10 * G)
@@ -50,42 +50,42 @@ function expectErr(fn: () => unknown, part: string): boolean {
 { // TestForeclosure
   const r = T.realm()
   const price = 5 * G
-  r.buy(alice, 5, 5, price, T.MIN_PRICE + T.minDeposit(price), 0)
-  r.buy(bob, 6, 5, price, T.MIN_PRICE + 10 * T.minDeposit(price), 0)
+  r.buy(alice, 5, 5, price, T.MIN_PRICE + T.minDeposit(price), T.MIN_PRICE + T.minDeposit(price), 0)
+  r.buy(bob, 6, 5, price, T.MIN_PRICE + 10 * T.minDeposit(price), T.MIN_PRICE + 10 * T.minDeposit(price), 0)
   r.settleAll(2 * T.PERIOD)
   check('empty deposit forecloses', r.wd.plots[5 * T.SIZE + 5] === null && r.wd.plots[5 * T.SIZE + 6] !== null && r.wd.owned === 1)
 }
 { // TestClaimDividends
   const r = T.realm()
-  r.buy(alice, 0, 0, 5 * G, 2 * G, 0)
-  r.buy(bob, 1, 1, 5 * G, 2 * G, 0)
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 0)
+  r.buy(bob, 1, 1, 5 * G, 2 * G, 2 * G, 0)
   const out = r.claim(alice, 10)
   check('claim pays dividends', out.length === 1 && out[0].amount >= 2 * T.MIN_PRICE && r.pendingFor(alice) === 0)
   check('nothing to claim errors', expectErr(() => r.claim(carol, 10), 'nothing to claim'))
 }
 { // TestErrors (a few)
   const r = T.realm()
-  r.buy(alice, 0, 0, 5 * G, 2 * G, 0)
-  check('own plot', expectErr(() => r.buy(alice, 0, 0, 6 * G, 9 * G, 1), 'you already own this plot'))
-  check('short deposit', expectErr(() => r.buy(bob, 0, 0, 6 * G, 5 * G, 1), 'send at least'))
-  check('off the board', expectErr(() => r.buy(bob, 12, 0, 6 * G, 9 * G, 1), 'off the board'))
-  check('price range', expectErr(() => r.buy(bob, 1, 0, 1, 9 * G, 1), 'price must be between'))
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 0)
+  check('own plot', expectErr(() => r.buy(alice, 0, 0, 6 * G, 9 * G, 9 * G, 1), 'you already own this plot'))
+  check('short deposit', expectErr(() => r.buy(bob, 0, 0, 6 * G, 5 * G, 5 * G, 1), 'send at least'))
+  check('off the board', expectErr(() => r.buy(bob, 12, 0, 6 * G, 9 * G, 9 * G, 1), 'off the board'))
+  check('price range', expectErr(() => r.buy(bob, 1, 0, 1, 9 * G, 9 * G, 1), 'price must be between'))
   check('not yours', expectErr(() => r.setPrice(bob, 0, 0, 2 * G, 1), 'you do not own'))
 }
 { // TestWorldCap
   const r = T.realm()
   const pl = (i: number) => ('g1p' + i).padEnd(40, 'q')
-  for (let i = 0; i < T.MAX_HOLDERS; i++) r.buy(pl(i), i % T.SIZE, Math.floor(i / T.SIZE), 5 * G, 2 * G, 10)
+  for (let i = 0; i < T.MAX_HOLDERS; i++) r.buy(pl(i), i % T.SIZE, Math.floor(i / T.SIZE), 5 * G, 2 * G, 2 * G, 10)
   check('world fills to 50', r.wd.holders === T.MAX_HOLDERS && r.openWorld() === 1)
-  r.buy(pl(0), 0, 11, 5 * G, 2 * G, 10)
+  r.buy(pl(0), 0, 11, 5 * G, 2 * G, 2 * G, 10)
   check('second lot keeps one seat', r.wd.holders === T.MAX_HOLDERS)
-  check('newcomer pointed to world 2', expectErr(() => r.buy(alice, 5, 11, 5 * G, 2 * G, 10), 'newcomers play in world 2'))
+  check('newcomer pointed to world 2', expectErr(() => r.buy(alice, 5, 11, 5 * G, 2 * G, 2 * G, 10), 'newcomers play in world 2'))
   check('world 3 cannot open early', expectErr(() => r.enter(2), 'world'))
   r.enter(1)
-  r.buy(alice, 3, 3, 5 * G, 2 * G, 10)
+  r.buy(alice, 3, 3, 5 * G, 2 * G, 2 * G, 10)
   check('newcomer seated in world 2', r.seatOf(alice) === 1 && r.s.worlds.length === 2)
   r.enter(0)
-  check('one world at a time', expectErr(() => r.buy(alice, 9, 9, 5 * G, 2 * G, 10), 'one world at a time'))
+  check('one world at a time', expectErr(() => r.buy(alice, 9, 9, 5 * G, 2 * G, 2 * G, 10), 'one world at a time'))
 }
 console.log(failed ? `\n${failed} failed` : '\nall passed')
 process.exit(failed ? 1 : 0)

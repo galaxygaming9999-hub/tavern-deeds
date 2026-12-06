@@ -35,7 +35,7 @@ func TestWorldCap(t *testing.T) {
 		t.Fatalf("a second lot must not take a second seat")
 	}
 	// A newcomer is turned away with a pointer to world 2.
-	_, err := buy(alice, 5, 11, 5*gnot, 2*gnot, 10)
+	_, err := buy(alice, 5, 11, 5*gnot, 2*gnot, 2*gnot, 10)
 	expectErr(t, err, "newcomers play in world 2")
 
 	// World 3 cannot open while world 2 has seats.
@@ -49,7 +49,7 @@ func TestWorldCap(t *testing.T) {
 	}
 	// One world at a time.
 	view(0)
-	_, err = buy(alice, 6, 11, 5*gnot, 2*gnot, 10)
+	_, err = buy(alice, 6, 11, 5*gnot, 2*gnot, 2*gnot, 10)
 	expectErr(t, err, "your lots are in world 2")
 
 	// Buying out a holder's only lot in a full world swaps the seat.

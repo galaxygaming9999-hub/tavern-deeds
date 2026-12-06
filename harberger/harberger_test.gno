@@ -32,7 +32,7 @@ func solvent(t *testing.T, m *Market, l *ledger) {
 
 func mustBuy(t *testing.T, m *Market, l *ledger, who address, i int, price, sent, h int64) []Transfer {
 	t.Helper()
-	out, err := m.Buy(who, i, price, sent, h)
+	out, err := m.Buy(who, i, price, sent, sent, h)
 	if err != nil {
 		t.Fatalf("buy %d: %s", i, err.Error())
 	}
@@ -166,13 +166,13 @@ func TestClaimDividends(t *testing.T) {
 func TestErrors(t *testing.T) {
 	m, l := market(), &ledger{}
 	mustBuy(t, m, l, alice, 0, 5*gnot, 2*gnot, 0)
-	_, err := m.Buy(alice, 0, 6*gnot, 9*gnot, 1)
+	_, err := m.Buy(alice, 0, 6*gnot, 9*gnot, 9*gnot, 1)
 	expectErr(t, err, "already hold")
-	_, err = m.Buy(bob, 0, 6*gnot, 5*gnot, 1)
+	_, err = m.Buy(bob, 0, 6*gnot, 5*gnot, 5*gnot, 1)
 	expectErr(t, err, "send at least")
-	_, err = m.Buy(bob, 16, 6*gnot, 9*gnot, 1)
+	_, err = m.Buy(bob, 16, 6*gnot, 9*gnot, 9*gnot, 1)
 	expectErr(t, err, "no lot 16")
-	_, err = m.Buy(bob, 1, 1, 9*gnot, 1)
+	_, err = m.Buy(bob, 1, 1, 9*gnot, 9*gnot, 1)
 	expectErr(t, err, "price must be between")
 	expectErr(t, m.SetPrice(bob, 0, 2*gnot, 1), "do not hold")
 	expectErr(t, m.SetPrice(bob, 1, 2*gnot, 1), "no holder")
@@ -237,5 +237,37 @@ func TestSolvencyUnderChurn(t *testing.T) {
 	}
 	if l.out > l.in {
 		t.Fatalf("paid out more than came in")
+	}
+}
+
+func TestTaxNotLostToFrequentSettling(t *testing.T) {
+	const span = 3_000
+	run := func(every int64) int64 {
+		m, l := market(), &ledger{}
+		mustBuy(t, m, l, alice, 0, DefaultConfig().MinPrice, 6*gnot, 0)
+		for h := every; h <= span; h += every {
+			m.Settle(h)
+		}
+		m.Settle(span)
+		solvent(t, m, l)
+		return m.Lot(0).TaxPaid
+	}
+	once, often := run(span), run(1)
+	if once == 0 || often != once {
+		t.Fatalf("tax settled once %d, settled every block %d", once, often)
+	}
+}
+
+func TestBuyRespectsMaxCost(t *testing.T) {
+	m, l := market(), &ledger{}
+	mustBuy(t, m, l, alice, 2, 5*gnot, 2*gnot, 100)
+	if err := m.SetPrice(alice, 2, 6*gnot, 101); err != nil {
+		t.Fatal(err.Error())
+	}
+	if _, err := m.Buy(bob, 2, 8*gnot, 5*gnot, 8*gnot, 101); err == nil || !strings.Contains(err.Error(), "above your limit") {
+		t.Fatalf("buy over the limit: %v", err)
+	}
+	if p := m.Lot(2); p.Owner != alice {
+		t.Fatalf("a refused buy changed the lot: %+v", p)
 	}
 }

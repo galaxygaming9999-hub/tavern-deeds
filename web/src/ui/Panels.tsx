@@ -17,7 +17,7 @@ import {
   STAGE_NEXT,
   taxPct,
 } from '@/lib/econ'
-import { realmURL, UGNOT } from '@/lib/config'
+import { buyHasLimit, realmURL, UGNOT } from '@/lib/config'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -305,13 +305,18 @@ function BuyForm({
         <GoldButton
           disabled={!validPrice || short}
           onClick={() => {
-            // Buy with only the minimum deposit, so an owner who raises the
-            // price in the same block cannot take more than the listed price:
-            // the buy fails instead. The rest of the deposit follows as a top-up.
+            const label = `${owned ? 'Buy' : 'Claim'} lot (${x}, ${y})`
+            if (buyHasLimit) {
+              // the price shown is the most we pay: if the owner raises it first, the buy fails
+              act('Buy', [String(x), String(y), String(price), String(cost)], { label, send, plot: { x, y } })
+              return
+            }
+            // v2 has no limit: buy with only the minimum deposit, so a raised
+            // price fails the buy, then top up the rest once it confirms
             const first = cost + minDeposit(price ?? 0, r)
             const rest = send - first
             act('Buy', [String(x), String(y), String(price)], {
-              label: `${owned ? 'Buy' : 'Claim'} lot (${x}, ${y})`,
+              label,
               send: first,
               plot: { x, y },
               then: rest > 0 ? { method: 'TopUp', args: [String(x), String(y)], opts: { label: `Deposit for (${x}, ${y})`, send: rest, plot: { x, y } } } : undefined,

@@ -19,6 +19,12 @@ export const config = {
   blockSeconds: 3.7,
 }
 
+// From realm v3 on (and in the demo, which follows v3), Buy takes the most the
+// buyer will pay, so a price raised in the same block fails the buy instead of
+// taking the deposit. Against v2 the app buys with the minimum deposit and tops
+// up the rest after, which caps the same risk.
+export const buyHasLimit = config.demo || !/\/v2$/.test(config.realm)
+
 export const UGNOT = 1_000_000
 
 export function realmURL(path = ''): string {

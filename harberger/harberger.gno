@@ -79,6 +79,7 @@ type Lot struct {
 	Price       int64 // the holder's price; anyone may buy at it
 	Deposit     int64 // prepaid tax
 	LastHeight  int64 // tax is settled up to this block
+	TaxRem      int64 // tax accrued below one unit, in 1/PeriodBlocks units
 	DivSnapshot int64 // dividend-per-lot counter when this lot's dividends were last credited
 	PaidFor     int64 // what the holder paid for it
 	TaxPaid     int64 // tax the holder has paid on it
@@ -185,7 +186,8 @@ func (m *Market) OwedTax(i int, h int64) int64 {
 	if i < 0 || i >= len(m.lots) || m.lots[i] == nil {
 		return 0
 	}
-	return m.owedTax(m.lots[i], h)
+	tax, _ := m.owedTax(m.lots[i], h)
+	return tax
 }
 
 // BlocksLeft is how many blocks lot i's deposit covers at its price.
@@ -252,7 +254,8 @@ func (m *Market) Settle(h int64) {
 		if p == nil {
 			continue
 		}
-		tax := m.owedTax(p, h)
+		tax, rem := m.owedTax(p, h)
+		p.TaxRem = rem
 		p.Deposit -= tax
 		p.TaxPaid += tax
 		if h > p.LastHeight {
@@ -273,8 +276,9 @@ func (m *Market) Settle(h int64) {
 // Buy claims empty lot i for the claim fee, or buys it from its holder at
 // their price. Whatever is sent above the cost becomes the deposit, which
 // must cover MinDeposit(newPrice). The seller is paid the price plus their
-// remaining deposit.
-func (m *Market) Buy(caller address, i int, newPrice, sent, h int64) ([]Transfer, error) {
+// remaining deposit. maxCost is the most the buyer will pay: if the holder
+// raised the price before the buy landed, it fails instead.
+func (m *Market) Buy(caller address, i int, newPrice, maxCost, sent, h int64) ([]Transfer, error) {
 	if err := m.check(i); err != nil {
 		return nil, err
 	}
@@ -289,6 +293,9 @@ func (m *Market) Buy(caller address, i int, newPrice, sent, h int64) ([]Transfer
 			return nil, errors.New("you already hold this lot: change its price instead")
 		}
 		cost = p.Price
+	}
+	if cost > maxCost {
+		return nil, errors.New("the price is now " + Format(cost) + ", above your limit of " + Format(maxCost))
 	}
 	need := cost + m.MinDeposit(newPrice)
 	if sent < need {
@@ -446,24 +453,30 @@ func (m *Market) holderLot(caller address, i int) (*Lot, error) {
 	return p, nil
 }
 
-func (m *Market) owedTax(p *Lot, h int64) int64 {
+// owedTax is the tax accrued on p up to block h, capped at its deposit, and
+// the fraction of a unit left over (in 1/PeriodBlocks units) for the next
+// settlement. Carrying it means settling often costs the same as rarely.
+func (m *Market) owedTax(p *Lot, h int64) (int64, int64) {
 	blocks := h - p.LastHeight
 	if blocks <= 0 {
-		return 0
+		return 0, p.TaxRem
 	}
 	pt := m.PeriodTax(p.Price)
 	if pt <= 0 {
-		return 0
+		return 0, p.TaxRem
 	}
+	pb := m.cfg.PeriodBlocks
 	// if the deposit is surely gone, take all of it without multiplying
-	if blocks/m.cfg.PeriodBlocks >= p.Deposit/pt+1 {
-		return p.Deposit
+	if blocks/pb >= p.Deposit/pt+1 {
+		return p.Deposit, 0
 	}
-	tax := pt * blocks / m.cfg.PeriodBlocks
-	if tax > p.Deposit {
-		tax = p.Deposit
+	// whole periods, then the part period with the carried remainder
+	part := pt*(blocks%pb) + p.TaxRem
+	tax := pt*(blocks/pb) + part/pb
+	if tax >= p.Deposit {
+		return p.Deposit, 0
 	}
-	return tax
+	return tax, part % pb
 }
 
 // distribute shares amount, plus carried dust, equally among held lots.
