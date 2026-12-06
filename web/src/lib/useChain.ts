@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { blockInfo, latestHeight, readBalance, readPlayer, readState, readWorlds, type BoardState, type PlayerState, type WorldsState } from './chain'
+import { blockInfo, readBalance, readPlayer, readState, readWorlds, recentBlocks, rpcPausedFor, type BoardState, type PlayerState, type WorldsState } from './chain'
 import { config } from './config'
 import { SimEngine } from './sim'
 import { loadWallet, saveKey, storedKey, TxEngine, type Engine, type TrackedTx } from './wallet'
@@ -50,11 +50,20 @@ export function useChain() {
   const txByWorld = useRef(new Map<number, number>())
   const othersReadAt = useRef(0)
   const [gameTx, setGameTx] = useState<number | null>(null)
+  const worldsCache = useRef<{ ws: WorldsState; at: number } | null>(null)
+  const boardAt = useRef(0)
+  const meAt = useRef(0)
 
   const refreshBoard = useCallback(async () => {
+    boardAt.current = Date.now()
     try {
-      const ws = await readWorlds()
-      setWorlds(ws)
+      // the list of worlds changes rarely: read it every 30 s
+      let ws = worldsCache.current?.ws
+      if (!ws || Date.now() - worldsCache.current!.at > 30_000) {
+        ws = await readWorlds()
+        worldsCache.current = { ws, at: Date.now() }
+        setWorlds(ws)
+      }
       if (worldRef.current === null) {
         // start where a newcomer would be seated; the player's own world wins once known
         worldRef.current = ws.open
@@ -64,9 +73,9 @@ export function useChain() {
       const b = await readState(w)
       if (b.world === worldRef.current) setBoard(b) // drop answers for a world we left
       txByWorld.current.set(b.world, b.txCount)
-      // the other worlds' counts change less often on screen: read them every 15 s
+      // the other worlds' counts matter less: read them every 30 s
       const others = ws.worlds.map((x) => x.world).filter((n) => n !== b.world)
-      if (others.length && Date.now() - othersReadAt.current > 15_000) {
+      if (others.length && Date.now() - othersReadAt.current > 30_000) {
         othersReadAt.current = Date.now()
         const states = await Promise.all(others.map((n) => readState(n).catch(() => null)))
         for (const st of states) if (st) txByWorld.current.set(st.world, st.txCount)
@@ -94,6 +103,7 @@ export function useChain() {
 
   const refreshMe = useCallback(async () => {
     if (!address) return
+    meAt.current = Date.now()
     try {
       const [pl, bal] = await Promise.all([readPlayer(address), readBalance(address)])
       setPlayer(pl)
@@ -146,71 +156,86 @@ export function useChain() {
     if (k) activateKey(k).catch((e) => setError(String(e)))
   }, [activateKey, upsert])
 
-  // board every 3s; me every 4s
+  // One loop watches the chain, gently: the public RPC shuts out an address
+  // that asks too often. Each round is one request for the newest 20 block
+  // headers. Full blocks are fetched only while one of our transactions is
+  // waiting, the board is re-read when blocks carry transactions (at most
+  // every 6 s, at least every 20 s), the player every 20 s or after their
+  // own move. A hidden tab stops asking; a refusal pauses everything.
   useEffect(() => {
     refreshBoard()
-    const id = setInterval(refreshBoard, 3000)
-    return () => clearInterval(id)
-  }, [refreshBoard])
-  useEffect(() => {
     refreshMe()
-    const id = setInterval(refreshMe, 4000)
-    return () => clearInterval(id)
-  }, [refreshMe])
+  }, [refreshBoard, refreshMe])
 
-  // watch blocks: confirm our transactions and feed the ticker
   useEffect(() => {
     let seen = 0
-    let lastTime = 0
-    const window20: number[] = []
     let stopped = false
     const tick = async () => {
-      try {
-        const h = await latestHeight()
-        if (seen === 0) seen = h - 1
-        // catch up block by block (never skip one: it may hold our tx), at most 30 per tick
-        const last = Math.min(h, seen + 30)
-        for (let n = seen + 1; n <= last; n++) {
-          const info = await blockInfo(n)
-          window20.push(info.txHashes.length)
-          if (window20.length > 20) window20.shift()
-          const blockMs = lastTime ? info.time - lastTime : null
-          lastTime = info.time
-          setTicker({ height: n, blockMs, txsInBlock: info.txHashes.length, recentTxs: window20.reduce((a, b) => a + b, 0), online: true })
-          let ours = false
-          info.txHashes.forEach((hash, i) => {
-            const tx = txsRef.current.find((t) => t.hash === hash && t.status === 'pending')
-            if (!tx) return
-            ours = true
-            const r = info.results[i]
-            if (r?.gasUsed) engine?.learn(tx.method, r.gasUsed)
-            if (r?.error) engine?.learnFromError(tx.method, r.error)
-            upsert({
-              ...tx,
-              status: r?.error ? 'failed' : 'confirmed',
-              error: r?.error ?? undefined,
-              height: n,
-              gasUsed: r?.gasUsed,
-              doneAt: Date.now(),
-            })
-          })
-          if (ours) {
-            refreshBoard()
-            refreshMe()
-          }
-          seen = n
-        }
-        // give up on transactions the chain never included
-        const now = Date.now()
-        for (const t of txsRef.current)
-          if (t.status === 'pending' && now - t.sentAt > 60_000) {
-            engine?.resync()
-            upsert({ ...t, status: 'failed', error: 'Not included after a minute; it was probably dropped.', doneAt: now })
-          }
-      } catch {
+      let wait = config.demo ? 1000 : 3000
+      if (document.hidden) {
+        wait = 5000
+      } else if (rpcPausedFor() > 0) {
         setTicker((tk) => ({ ...tk, online: false }))
+        wait = rpcPausedFor() + 250
+      } else {
+        try {
+          const heads = await recentBlocks()
+          const top = heads[heads.length - 1]
+          if (top) {
+            const prev = heads[heads.length - 2]
+            setTicker({
+              height: top.height,
+              blockMs: prev ? top.time - prev.time : null,
+              txsInBlock: top.numTxs,
+              recentTxs: heads.reduce((a, h) => a + h.numTxs, 0),
+              online: true,
+            })
+            const fresh = heads.filter((h) => h.height > seen)
+            if (seen === 0) fresh.splice(0, fresh.length - 1)
+            seen = top.height
+            // confirm our own transactions: only blocks that hold some, only while we wait
+            let ours = false
+            if (txsRef.current.some((t) => t.status === 'pending')) {
+              for (const h of fresh) {
+                if (!h.numTxs) continue
+                const info = await blockInfo(h.height)
+                info.txHashes.forEach((hash, i) => {
+                  const tx = txsRef.current.find((t) => t.hash === hash && t.status === 'pending')
+                  if (!tx) return
+                  ours = true
+                  const r = info.results[i]
+                  if (r?.gasUsed) engine?.learn(tx.method, r.gasUsed)
+                  if (r?.error) engine?.learnFromError(tx.method, r.error)
+                  upsert({
+                    ...tx,
+                    status: r?.error ? 'failed' : 'confirmed',
+                    error: r?.error ?? undefined,
+                    height: h.height,
+                    gasUsed: r?.gasUsed,
+                    doneAt: Date.now(),
+                  })
+                })
+              }
+            }
+            const now = Date.now()
+            const busy = fresh.some((h) => h.numTxs > 0)
+            // the demo chain is local, so it can be read on every block
+            const gap = config.demo ? 0 : 6000
+            if (ours || (busy && now - boardAt.current > gap) || now - boardAt.current > 20_000) await refreshBoard()
+            if (ours || now - meAt.current > 20_000) await refreshMe()
+          }
+          // give up on transactions the chain never included
+          const now = Date.now()
+          for (const t of txsRef.current)
+            if (t.status === 'pending' && now - t.sentAt > 60_000) {
+              engine?.resync()
+              upsert({ ...t, status: 'failed', error: 'Not included after a minute; it was probably dropped.', doneAt: now })
+            }
+        } catch {
+          setTicker((tk) => ({ ...tk, online: false }))
+        }
       }
-      if (!stopped) timer = setTimeout(tick, 1100)
+      if (!stopped) timer = setTimeout(tick, wait)
     }
     let timer = setTimeout(tick, 300)
     return () => {

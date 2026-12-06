@@ -70,53 +70,113 @@ export function provider(): Promise<GnoJSONRPCProvider> {
   return providerPromise
 }
 
+/** The realm's Render output at a path, through the same polite RPC as everything else. */
+async function render(path: string): Promise<string> {
+  const r = await rpc<{ response: { ResponseBase: { Error: unknown; Data: string | null; Log: string } } }>('abci_query', {
+    path: 'vm/qrender',
+    data: toBase64(config.realm + ':' + path),
+  })
+  const rb = r.response.ResponseBase
+  if (rb.Error) throw new Error(readLog(rb.Log) || 'The realm could not be read.')
+  return fromBase64(rb.Data ?? '')
+}
+
 export async function readState(world: number): Promise<BoardState> {
   if (config.demo) return simReads.state(world)
-  const p = await provider()
-  return JSON.parse(await p.getRenderOutput(config.realm, 'api/state/' + world)) as BoardState
+  return JSON.parse(await render('api/state/' + world)) as BoardState
 }
 
 export type WorldsState = { maxHolders: number; open: number; worlds: { world: number; holders: number; owned: number }[] }
 
 export async function readWorlds(): Promise<WorldsState> {
   if (config.demo) return simReads.worlds()
-  const p = await provider()
-  return JSON.parse(await p.getRenderOutput(config.realm, 'api/worlds')) as WorldsState
+  return JSON.parse(await render('api/worlds')) as WorldsState
 }
 
 export async function readPlayer(addr: string): Promise<PlayerState> {
   if (config.demo) return simReads.player(addr)
-  const p = await provider()
-  return JSON.parse(await p.getRenderOutput(config.realm, 'api/player/' + addr)) as PlayerState
+  return JSON.parse(await render('api/player/' + addr)) as PlayerState
 }
 
 export async function readBalance(addr: string): Promise<number> {
   if (config.demo) return simReads.balance(addr)
-  const p = await provider()
-  try {
-    return await p.getBalance(addr, 'ugnot')
-  } catch {
-    return 0 // account not created yet
-  }
+  const r = await rpc<{ response: { ResponseBase: { Data: string | null } } }>('abci_query', { path: 'bank/balances/' + addr, data: '' })
+  // e.g. "93008000ugnot"; empty for an account the chain has not seen yet
+  const m = /(\d+)ugnot/.exec(fromBase64(r.response.ResponseBase.Data ?? ''))
+  return m ? Number(m[1]) : 0
+}
+
+function toBase64(text: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+}
+
+function fromBase64(b64: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
 }
 
 // ---- raw RPC, for block watching (the benchmark ticker) ----
 
+// The public Onyx RPC sits behind Cloudflare, which shuts out an address that
+// asks too often (429, for about nine minutes); the browser then sees only
+// "Failed to fetch". Every read goes through rpc(): after a refusal all
+// reads pause and back off (5 s, doubling to a minute) instead of pushing on.
+let pausedUntil = 0
+let backoff = 0
+
+export const BUSY = 'The testnet RPC is not answering right now (busy or rate-limited). The game will keep retrying.'
+
+/** Milliseconds until reads resume after the RPC refused us; 0 when all is well. */
+export function rpcPausedFor(): number {
+  return Math.max(0, pausedUntil - Date.now())
+}
+
+/** Note a refusal from the RPC (or from the network on the way to it). */
+export function rpcRefused() {
+  backoff = Math.min(backoff ? backoff * 2 : 5_000, 60_000)
+  pausedUntil = Date.now() + backoff
+}
+
+/** True when an error means "could not reach the RPC", not "the chain said no". */
+export function isNetworkError(e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e)
+  return m === BUSY || /failed to fetch|networkerror|load failed|network request failed|status code 429|too many requests/i.test(m)
+}
+
 async function rpc<T>(method: string, params: Record<string, unknown>): Promise<T> {
-  const res = await fetch(config.rpc, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
-  })
+  if (Date.now() < pausedUntil) throw new Error(BUSY)
+  let res: Response
+  try {
+    res = await fetch(config.rpc, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+    })
+  } catch {
+    rpcRefused()
+    throw new Error(BUSY)
+  }
+  if (res.status === 429 || res.status >= 500) {
+    rpcRefused()
+    throw new Error(BUSY)
+  }
+  backoff = 0
   const body = await res.json()
   if (body.error) throw new Error(body.error.message ?? 'RPC error')
   return body.result as T
 }
 
-export async function latestHeight(): Promise<number> {
-  if (config.demo) return simReads.height()
-  const s = await rpc<{ sync_info: { latest_block_height: string } }>('status', {})
-  return Number(s.sync_info.latest_block_height)
+export type BlockHead = { height: number; time: number; numTxs: number }
+
+/** The newest (up to) 20 block headers, oldest first, in one request. */
+export async function recentBlocks(): Promise<BlockHead[]> {
+  if (config.demo) return simReads.recent()
+  const r = await rpc<{ block_metas: { header: { height: string; time: string; num_txs: string } }[] }>('blockchain', {
+    minHeight: '0',
+    maxHeight: '0',
+  })
+  return r.block_metas
+    .map((m) => ({ height: Number(m.header.height), time: Date.parse(m.header.time), numTxs: Number(m.header.num_txs) }))
+    .sort((a, b) => a.height - b.height)
 }
 
 export type BlockInfo = {
@@ -147,8 +207,12 @@ export async function blockInfo(height: number): Promise<BlockInfo> {
 }
 
 async function hashTx(b64: string): Promise<string> {
-  const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw))
+  return hashTxBytes(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
+}
+
+/** A transaction's hash as the chain reports it: uppercase hex SHA-256 of its bytes. */
+export async function hashTxBytes(raw: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(raw)))
   return Array.from(digest, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 

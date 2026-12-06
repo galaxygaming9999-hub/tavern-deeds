@@ -1,6 +1,6 @@
 import { GnoWallet, MsgCall, MsgSend, decodeTxMessages } from '@gnolang/gno-js-client'
-import { TransactionEndpoint, type Tx } from '@gnolang/tm2-js-client'
-import { provider, readLog } from './chain'
+import { TransactionEndpoint, Tx } from '@gnolang/tm2-js-client'
+import { BUSY, hashTxBytes, isNetworkError, provider, readLog, rpcRefused } from './chain'
 import { config } from './config'
 
 // The game wallet is a key kept in this browser's storage. It signs every
@@ -230,20 +230,44 @@ export class TxEngine {
         if (used && used > 0) gas = Math.ceil(used * 1.3) + 200_000
       }
       const signed = await sign(gas)
-      const res = await this.wallet.sendTransaction(signed, TransactionEndpoint.BROADCAST_TX_SYNC)
+      const hash = await hashTxBytes(Tx.encode(signed).finish())
+      broadcasting = true
+      // A network error here may hide a broadcast that did arrive, so resend
+      // the very same bytes: the chain either takes it or says it already has it.
+      for (let i = 0; ; i++) {
+        try {
+          await this.wallet.sendTransaction(signed, TransactionEndpoint.BROADCAST_TX_SYNC)
+          break
+        } catch (e) {
+          if (/already exists|in cache/i.test(e instanceof Error ? e.message : String(e))) break
+          if (!isNetworkError(e) || i >= 3) throw e
+          rpcRefused()
+          await sleep(1500 * 2 ** i)
+        }
+      }
       this.seq = this.seq! + 1n
-      tx.hash = res.hash.toUpperCase()
+      tx.hash = hash
       tx.status = 'pending'
       tx.sentAt = Date.now()
     }
+    let broadcasting = false
     this.chain = this.chain.then(async () => {
       try {
-        try {
-          await attempt()
-        } catch (e) {
-          // ran out of gas before reaching the mempool: raise the budget, retry once
-          if (!this.learnFromError(method, e instanceof Error ? e.message : String(e))) throw e
-          await attempt()
+        for (let i = 0; ; i++) {
+          broadcasting = false
+          try {
+            await attempt()
+            break
+          } catch (e) {
+            // could not reach the RPC before broadcasting (account, simulation): safe to wait and retry
+            if (!broadcasting && isNetworkError(e) && i < 2) {
+              rpcRefused()
+              await sleep(2000 * 2 ** i)
+              continue
+            }
+            // ran out of gas before reaching the mempool: raise the budget, retry once
+            if (i > 0 || !this.learnFromError(method, e instanceof Error ? e.message : String(e))) throw e
+          }
         }
       } catch (e) {
         this.resync()
@@ -269,8 +293,13 @@ export type Engine = {
   topUp?: (ugnot?: number) => void
 }
 
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
 export function explain(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
+  if (isNetworkError(e)) return BUSY.replace('The game will keep retrying.', 'Try again in a minute.')
   if (/insufficient funds|insufficient coins/i.test(raw)) return 'Not enough GNOT in your game wallet.'
   if (/unknown address|account.*not.*(found|exist)/i.test(raw))
     return 'Your game wallet is empty. Fund it first.'

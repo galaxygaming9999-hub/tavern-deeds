@@ -8,7 +8,7 @@
 // mempool for the next one, and a few simulated neighbours keep the village
 // busy. Nothing here touches a real network.
 
-import type { BlockInfo, BoardState, PlayerState, WorldsState } from './chain'
+import type { BlockHead, BlockInfo, BoardState, PlayerState, WorldsState } from './chain'
 import type { TrackedTx } from './wallet'
 
 // ---- rules: the same constants as engine.gno ----
@@ -739,6 +739,15 @@ export const simReads = {
     const b = sim().blocks.get(h)
     if (!b) throw new Error('block not found')
     return b
+  },
+  recent: (): BlockHead[] => {
+    const top = sim().height
+    const out: BlockHead[] = []
+    for (let h = Math.max(1, top - 19); h <= top; h++) {
+      const b = sim().blocks.get(h)
+      if (b) out.push({ height: h, time: b.time, numTxs: b.txHashes.length })
+    }
+    return out
   },
 }
 
