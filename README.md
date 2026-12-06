@@ -13,6 +13,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 - **Play:** https://galaxygaming9999-hub.github.io/tavern-deeds/
 - **Try it with no wallet:** https://galaxygaming9999-hub.github.io/tavern-deeds/?demo (a simulated chain in your browser, with pretend GNOT)
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 (Onyx testnet, deployed at block 1,669,586, tx `cZJyO4vo+3sklKRCe6L6gWMbsw/JPORSIO7z1SAbjmM=`)
+- **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0 (deployed at block 1,670,496)
 - **Demo video:** coming soon
 
 ## Three ways to play
@@ -111,7 +112,7 @@ The realm also serves machine-readable state for the web app through `Render`: `
 
 ## The harberger package
 
-The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0`. It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
+The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0`, [live on Onyx](https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0). It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
 
 A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through both the package and the live realm's engine and checks they agree on every lot, payout and balance after each step.
 
