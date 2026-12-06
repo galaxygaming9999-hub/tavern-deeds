@@ -24,6 +24,8 @@ export type Session = {
   engine: Engine | null
   txs: TrackedTx[]
   ticker: Ticker
+  /** Successful moves in every world since the realm went live. */
+  gameTx: number | null
   error: string | null
 }
 
@@ -45,6 +47,9 @@ export function useChain() {
   const [worlds, setWorlds] = useState<WorldsState | null>(null)
   const worldRef = useRef<number | null>(null)
   const chosen = useRef(false) // the player picked a world: stop following home
+  const txByWorld = useRef(new Map<number, number>())
+  const othersReadAt = useRef(0)
+  const [gameTx, setGameTx] = useState<number | null>(null)
 
   const refreshBoard = useCallback(async () => {
     try {
@@ -58,6 +63,17 @@ export function useChain() {
       const w = worldRef.current
       const b = await readState(w)
       if (b.world === worldRef.current) setBoard(b) // drop answers for a world we left
+      txByWorld.current.set(b.world, b.txCount)
+      // the other worlds' counts change less often on screen: read them every 15 s
+      const others = ws.worlds.map((x) => x.world).filter((n) => n !== b.world)
+      if (others.length && Date.now() - othersReadAt.current > 15_000) {
+        othersReadAt.current = Date.now()
+        const states = await Promise.all(others.map((n) => readState(n).catch(() => null)))
+        for (const st of states) if (st) txByWorld.current.set(st.world, st.txCount)
+      }
+      let total = 0
+      for (const x of ws.worlds) total += txByWorld.current.get(x.world) ?? 0
+      setGameTx(total)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -210,6 +226,6 @@ export function useChain() {
     }
   }, [])
 
-  const session: Session = { world, setWorld, worlds, board, player, balance, address, engine, txs, ticker, error }
+  const session: Session = { world, setWorld, worlds, board, player, balance, address, engine, txs, ticker, gameTx, error }
   return { session, activateKey, refreshBoard, refreshMe, onTx, setEngine }
 }

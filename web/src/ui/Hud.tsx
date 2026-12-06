@@ -104,7 +104,7 @@ export function WorldSwitcher({
 }
 
 function Stat({ label, value, hot, wide }: { label: string; value: string; hot?: boolean; wide?: boolean }) {
-  // `wide` stats only show on larger screens; phones keep block, yours and confirm time
+  // `wide` stats only show on larger screens; phones keep block, total and yours
   return (
     <div className={cn('flex-col items-end leading-tight', wide ? 'hidden md:flex' : 'flex')}>
       <span className={cn('tabular text-[16px] font-extrabold', hot ? 'text-gold' : 'text-foreground')}>{value}</span>
@@ -144,8 +144,8 @@ function Pips({ txs }: { txs: TrackedTx[] }) {
 }
 
 /** Live chain numbers: the benchmark side of the game. */
-export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: TrackedTx[]; villageTx: number }>(
-  function ChainTicker({ ticker, txs, villageTx }, ref) {
+export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: TrackedTx[]; gameTx: number | null }>(
+  function ChainTicker({ ticker, txs, gameTx }, ref) {
     const done = txs.filter((t) => t.status === 'confirmed' && t.doneAt)
     const avg = done.length ? done.reduce((a, t) => a + (t.doneAt! - t.sentAt), 0) / done.length / 1000 : null
     const pending = txs.filter((t) => t.status === 'pending' || t.status === 'signing').length
@@ -161,9 +161,9 @@ export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: Tra
           </span>
           <Stat wide label="block time" value={ticker.blockMs ? (ticker.blockMs / 1000).toFixed(1) + 's' : '…'} />
           <Stat wide label="chain tx / 20 blocks" value={String(ticker.recentTxs)} />
-          <Stat wide label="village tx" value={villageTx.toLocaleString()} />
+          <Stat label="total tx" value={gameTx === null ? '…' : gameTx.toLocaleString()} />
           <Stat label={pending ? `yours · ${pending} in flight` : 'yours confirmed'} value={String(done.length)} hot={pending > 0} />
-          <Stat label="avg confirm" value={avg === null ? '–' : avg.toFixed(1) + 's'} />
+          <Stat wide label="avg confirm" value={avg === null ? '–' : avg.toFixed(1) + 's'} />
         </div>
         <Pips txs={txs} />
         {config.demo && (

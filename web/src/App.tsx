@@ -239,7 +239,7 @@ export default function App() {
           <WorldSwitcher world={world} worlds={worlds} seat={player?.seat ?? 0} onChange={setWorld} />
         </div>
         <div>
-          <ChainTicker ref={tickerRef} ticker={ticker} txs={txs} villageTx={board?.txCount ?? 0} />
+          <ChainTicker ref={tickerRef} ticker={ticker} txs={txs} gameTx={session.gameTx} />
         </div>
       </div>
 
