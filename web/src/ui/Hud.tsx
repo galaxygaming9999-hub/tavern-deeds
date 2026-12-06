@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import { BookOpen, ChevronLeft, ChevronRight, LocateFixed, Minus, Plus, Wallet } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, LocateFixed, Minus, Plus, Volume2, VolumeX, Wallet } from 'lucide-react'
 import type { WorldsState } from '@/lib/chain'
 import type { Ticker } from '@/lib/useChain'
 import type { TrackedTx } from '@/lib/wallet'
@@ -181,7 +181,19 @@ export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: Tra
   },
 )
 
-export function MapControls({ onZoom, onCenter, onGuide }: { onZoom: (f: number) => void; onCenter: () => void; onGuide: () => void }) {
+export function MapControls({
+  onZoom,
+  onCenter,
+  onGuide,
+  muted,
+  onMute,
+}: {
+  onZoom: (f: number) => void
+  onCenter: () => void
+  onGuide: () => void
+  muted: boolean
+  onMute: () => void
+}) {
   const b =
     'board-panel pointer-events-auto grid size-10 place-items-center rounded-md text-amber transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber'
   return (
@@ -197,6 +209,9 @@ export function MapControls({ onZoom, onCenter, onGuide }: { onZoom: (f: number)
       </button>
       <button className={b} onClick={onGuide} aria-label="Open the guide">
         <BookOpen className="size-4" />
+      </button>
+      <button className={b} onClick={onMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
+        {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
       </button>
     </div>
   )

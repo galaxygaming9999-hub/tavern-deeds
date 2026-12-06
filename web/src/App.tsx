@@ -10,6 +10,8 @@ import { ChipLayer, TxFeed, type Chip } from '@/ui/TxFeed'
 import { WalletDialog } from '@/ui/WalletDialog'
 import { Guide } from '@/ui/Guide'
 import { reducedMotion } from '@/lib/motion'
+import { growthStage } from '@/lib/econ'
+import { isMuted, onMuteChange, setMuted, sfx } from '@/lib/sound'
 
 const GUIDE_SEEN = 'tavern-deeds:guide-seen'
 const MAX_IN_FLIGHT = 24
@@ -27,6 +29,9 @@ export default function App() {
   const [walletOpen, setWalletOpen] = useState(false)
   const [guideOpen, setGuideOpen] = useState(() => !localStorage.getItem(GUIDE_SEEN))
   const [chips, setChips] = useState<Chip[]>([])
+  const [muted, setMutedState] = useState(isMuted)
+  const released = useRef(new Set<string>()) // lots the player abandoned: not a loss
+  useEffect(() => onMuteChange(setMutedState), [])
 
   const act: Act = useCallback(
     (method, args, opts) => {
@@ -62,7 +67,10 @@ export default function App() {
     g.start()
     g.onFocus = (f) => setFocus(f)
     g.onInteract = (f) => setPanel(f)
-    g.onTend = (x, y) => handlers.current.act('Tend', [String(x), String(y)], { label: `Tend lot (${x}, ${y})`, plot: { x, y } })
+    g.onTend = (x, y) => {
+      if (handlers.current.address) sfx.tend()
+      handlers.current.act('Tend', [String(x), String(y)], { label: `Tend lot (${x}, ${y})`, plot: { x, y } })
+    }
 
     const typing = () => {
       const el = document.activeElement
@@ -143,11 +151,51 @@ export default function App() {
           setTimeout(() => setChips((cs) => cs.filter((c) => c.id !== tx.id)), 680)
         }
         if ((tx.status === 'confirmed' || tx.status === 'failed') && tx.plot && g && here) g.confirmBurst(tx.plot.x, tx.plot.y, tx.status === 'confirmed')
+        // sounds
+        if (tx.status === 'pending' && tx.method !== 'Tend') sfx.sent()
+        if (tx.status === 'failed') sfx.failed()
+        if (tx.status === 'confirmed') {
+          if (tx.method === 'Tend') {
+            const p = tx.plot && handlers.current.board?.plots.find((q) => q.x === tx.plot!.x && q.y === tx.plot!.y)
+            sfx.tendConfirmed(p ? growthStage(p.tends + 1) : 0)
+          } else if (tx.method === 'Buy') sfx.claimed()
+          else if (tx.method === 'Abandon' && tx.plot) {
+            released.current.add(`${tx.plot.world}:${tx.plot.x}:${tx.plot.y}`)
+            sfx.confirmed()
+          }
+          else if (tx.method === 'Claim') sfx.coins()
+          else sfx.confirmed()
+        }
         if (tx.status === 'failed') toast.error(`${tx.label}: ${tx.error ?? 'failed'}`)
         if (tx.status === 'confirmed' && tx.method !== 'Tend') toast.success(`${tx.label} confirmed in block #${tx.height}`)
       }),
     [onTx],
   )
+
+  // sounds for what happens to your lots between your own moves: a crop
+  // reaching a new stage, or a lot bought out from under you or foreclosed
+  const mine = useRef<{ world: number; lots: Map<number, number> } | null>(null)
+  useEffect(() => {
+    if (!board || !address) return
+    const now = new Map<number, number>()
+    for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends))
+    const before = mine.current
+    mine.current = { world: board.world, lots: now }
+    if (!before || before.world !== board.world) return
+    let lost = false
+    let grew = false
+    for (const [i, stage] of before.lots) {
+      const s = now.get(i)
+      const key = `${board.world}:${i % board.rules.size}:${Math.floor(i / board.rules.size)}`
+      if (s === undefined && released.current.delete(key)) continue
+      if (s === undefined) lost = true
+      else if (s > stage) grew = true
+    }
+    if (lost) {
+      sfx.lost()
+      toast.warning('You lost a lot: someone bought it at your price, or its deposit ran out. The coins are in your wallet.')
+    } else if (grew) sfx.grew()
+  }, [board, address])
 
   const closePanel = useCallback(() => setPanel(null), [])
   const goWorld = useCallback(
@@ -181,7 +229,7 @@ export default function App() {
 
       {/* left: map controls */}
       <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
-        <MapControls onZoom={(f) => gameRef.current?.zoomBy(f)} onCenter={() => gameRef.current?.recenter()} onGuide={() => setGuideOpen(true)} />
+        <MapControls onZoom={(f) => gameRef.current?.zoomBy(f)} onCenter={() => gameRef.current?.recenter()} onGuide={() => setGuideOpen(true)} muted={muted} onMute={() => setMuted(!muted)} />
       </div>
 
       {/* right: panel */}
