@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import { BookOpen, ChevronLeft, ChevronRight, LocateFixed, Minus, Plus, Volume2, VolumeX, Wallet } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, LocateFixed, Minus, Music, Plus, Volume2, VolumeX, Wallet } from 'lucide-react'
 import type { WorldsState } from '@/lib/chain'
 import type { Ticker } from '@/lib/useChain'
 import type { TrackedTx } from '@/lib/wallet'
@@ -187,12 +187,16 @@ export function MapControls({
   onGuide,
   muted,
   onMute,
+  music,
+  onMusic,
 }: {
   onZoom: (f: number) => void
   onCenter: () => void
   onGuide: () => void
   muted: boolean
   onMute: () => void
+  music: boolean
+  onMusic: () => void
 }) {
   const b =
     'board-panel pointer-events-auto grid size-10 place-items-center rounded-md text-amber transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber'
@@ -212,6 +216,19 @@ export function MapControls({
       </button>
       <button className={b} onClick={onMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
         {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+      </button>
+      <button
+        className={cn(b, (!music || muted) && 'text-muted-foreground')}
+        onClick={onMusic}
+        disabled={muted}
+        aria-label={music ? 'Turn music off' : 'Turn music on'}
+        aria-pressed={music}
+        title={muted ? 'Sound is off' : music ? 'Music on' : 'Music off'}
+      >
+        <span className="relative">
+          <Music className="size-4" />
+          {!music && <span className="absolute top-1/2 left-[-2px] h-[2px] w-[20px] -rotate-45 bg-current" aria-hidden="true" />}
+        </span>
       </button>
     </div>
   )

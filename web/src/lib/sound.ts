@@ -30,7 +30,10 @@ export function isMuted() {
 export function setMuted(m: boolean) {
   muted = m
   localStorage.setItem(MUTE_KEY, m ? '1' : '0')
-  if (m && ctx) void ctx.suspend()
+  if (m) {
+    stopMusic()
+    if (ctx) void ctx.suspend()
+  } else startMusic()
   for (const l of listeners) l(m)
 }
 
@@ -161,4 +164,227 @@ export const sfx = {
     const t = c.currentTime
     ;[4, 6, 8, 9].forEach((n, i) => tone(c, t + i * 0.05, SCALE[n], 0.16, 0.06, 'sine'))
   },
+}
+
+// ---- background music: a small tavern waltz ----
+//
+// A 3/4 tune in C major, played by a plucked lute over an oom-pah-pah
+// accompaniment, a soft bass and a quiet pad, with crickets now and then.
+// Everything is scheduled a little ahead on the audio clock, so it stays in
+// time even when the game is busy. It loops about once a minute: two eight-bar
+// phrases, a rest for the melody, then the first phrase again.
+
+const MUSIC_KEY = 'tavern-deeds:music'
+let musicWanted = typeof localStorage === 'undefined' || localStorage.getItem(MUSIC_KEY) !== '0'
+let musicGain: GainNode | null = null
+let musicTimer: ReturnType<typeof setInterval> | null = null
+let nextBar = 0
+let barIndex = 0
+let nextCricket = 0
+const musicListeners = new Set<(on: boolean) => void>()
+
+const BPM = 92
+const BEAT = 60 / BPM
+const BAR = BEAT * 3
+const midi = (n: number) => 440 * 2 ** ((n - 69) / 12)
+
+// chord tones (low root, then three notes for the pah-pahs and the pad)
+const CHORDS: Record<string, number[]> = {
+  C: [48, 60, 64, 67],
+  Am: [45, 57, 60, 64],
+  F: [41, 57, 60, 65],
+  G: [43, 55, 59, 62],
+  Em: [40, 55, 59, 64],
+}
+// one chord per bar; 'F/G' is F for two beats, then G
+const PROGRESSION = ['C', 'Am', 'F', 'G', 'C', 'Em', 'F/G', 'C']
+
+type Note = [number | null, number] // midi (null = rest), length in beats
+const PHRASE_A: Note[][] = [
+  [[76, 2], [79, 1]],
+  [[81, 1.5], [79, 0.5], [76, 1]],
+  [[77, 2], [76, 0.5], [74, 0.5]],
+  [[74, 3]],
+  [[72, 1], [76, 1], [79, 1]],
+  [[83, 2], [79, 1]],
+  [[81, 1], [77, 1], [74, 1]],
+  [[72, 3]],
+]
+const PHRASE_B: Note[][] = [
+  [[79, 1], [76, 0.5], [79, 0.5], [84, 1]],
+  [[81, 2], [76, 1]],
+  [[77, 1], [81, 1], [84, 1]],
+  [[83, 2], [79, 1]],
+  [[84, 1.5], [83, 0.5], [81, 1]],
+  [[79, 2], [76, 1]],
+  [[77, 1], [74, 1], [71, 1]],
+  [[72, 2], [null, 1]],
+]
+// the loop: A, B, accompaniment alone, A again
+const SECTIONS: (Note[][] | null)[] = [PHRASE_A, PHRASE_B, null, PHRASE_A]
+
+/** A plucked string: bright at the start, mellowing as it dies away. */
+function pluck(c: AudioContext, at: number, freq: number, dur: number, vol: number) {
+  const g = c.createGain()
+  const f = c.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.setValueAtTime(freq * 6, at)
+  f.frequency.exponentialRampToValueAtTime(freq * 1.5, at + Math.min(dur, 0.6))
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.006)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+  for (const [type, detune, mix] of [['triangle', 0, 1], ['square', 7, 0.25]] as const) {
+    const o = c.createOscillator()
+    o.type = type
+    o.frequency.value = freq
+    o.detune.value = detune
+    const m = c.createGain()
+    m.gain.value = mix
+    o.connect(m).connect(f)
+    o.start(at)
+    o.stop(at + dur + 0.05)
+  }
+  f.connect(g).connect(musicGain!)
+}
+
+function bass(c: AudioContext, at: number, freq: number, dur: number) {
+  const o = c.createOscillator()
+  const g = c.createGain()
+  o.type = 'sine'
+  o.frequency.value = freq
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.exponentialRampToValueAtTime(0.22, at + 0.02)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+  o.connect(g).connect(musicGain!)
+  o.start(at)
+  o.stop(at + dur + 0.05)
+}
+
+/** A soft held chord under everything, swelling in and out over the bar. */
+function pad(c: AudioContext, at: number, notes: number[], dur: number) {
+  const g = c.createGain()
+  const f = c.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.value = 900
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.linearRampToValueAtTime(0.035, at + dur * 0.4)
+  g.gain.linearRampToValueAtTime(0.0001, at + dur)
+  for (const n of notes) {
+    for (const d of [-6, 6]) {
+      const o = c.createOscillator()
+      o.type = 'triangle'
+      o.frequency.value = midi(n)
+      o.detune.value = d
+      o.connect(f)
+      o.start(at)
+      o.stop(at + dur + 0.05)
+    }
+  }
+  f.connect(g).connect(musicGain!)
+}
+
+/** A cricket: a few fast chirps, high and very quiet. */
+function cricket(c: AudioContext, at: number) {
+  const f = 4300 + Math.random() * 600
+  for (let i = 0; i < 3; i++) tone2(c, at + i * 0.07, f, 0.035, 0.012)
+}
+function tone2(c: AudioContext, at: number, freq: number, dur: number, vol: number) {
+  const o = c.createOscillator()
+  const g = c.createGain()
+  o.type = 'sine'
+  o.frequency.value = freq
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.005)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+  o.connect(g).connect(musicGain!)
+  o.start(at)
+  o.stop(at + dur + 0.02)
+}
+
+function scheduleBar(c: AudioContext, at: number, n: number) {
+  const bar = n % 8
+  const section = SECTIONS[Math.floor(n / 8) % SECTIONS.length]
+  const name = PROGRESSION[bar]
+  const [first, second] = name.split('/')
+  const ch = CHORDS[first]
+  const ch3 = CHORDS[second ?? first]
+  // oom
+  bass(c, at, midi(ch[0]), BEAT * 1.6)
+  // pah, pah
+  for (const [beat, chord] of [[1, ch], [2, ch3]] as const) {
+    chord.slice(1).forEach((m, k) => pluck(c, at + beat * BEAT + k * 0.012, midi(m), BEAT * 0.9, 0.035))
+  }
+  if (second) bass(c, at + 2 * BEAT, midi(ch3[0]), BEAT * 0.9)
+  pad(c, at, ch.slice(1), BAR)
+  // the tune, with a little human looseness in the timing
+  if (section) {
+    let t = at
+    for (const [m, beats] of section[bar]) {
+      if (m !== null) pluck(c, t + Math.random() * 0.012, midi(m), Math.max(0.35, beats * BEAT * 1.1), 0.075)
+      t += beats * BEAT
+    }
+  }
+}
+
+function musicTick() {
+  if (!ctx || !musicGain || ctx.state !== 'running') return
+  const now = ctx.currentTime
+  if (nextBar < now) nextBar = now + 0.1 // fell behind (tab was hidden): start the next bar fresh
+  while (nextBar < now + 0.8) {
+    scheduleBar(ctx, nextBar, barIndex++)
+    nextBar += BAR
+  }
+  if (now > nextCricket) {
+    if (nextCricket > 0) cricket(ctx, now + 0.05)
+    nextCricket = now + 5 + Math.random() * 9
+  }
+}
+
+export function isMusicOn() {
+  return musicWanted
+}
+
+export function onMusicChange(fn: (on: boolean) => void) {
+  musicListeners.add(fn)
+  return () => {
+    musicListeners.delete(fn)
+  }
+}
+
+/** Start the music if the player wants it. Call from a click or key press. */
+export function startMusic() {
+  if (!musicWanted || musicTimer) return
+  const c = audio()
+  if (!c) return
+  if (!musicGain) {
+    musicGain = c.createGain()
+    musicGain.connect(master!)
+  }
+  // fade in, so it never starts with a jolt
+  musicGain.gain.cancelScheduledValues(c.currentTime)
+  musicGain.gain.setValueAtTime(0.0001, c.currentTime)
+  musicGain.gain.exponentialRampToValueAtTime(0.55, c.currentTime + 2.5)
+  nextBar = c.currentTime + 0.15
+  barIndex = 0
+  musicTimer = setInterval(musicTick, 200)
+  musicTick()
+}
+
+function stopMusic() {
+  if (musicTimer) clearInterval(musicTimer)
+  musicTimer = null
+  if (ctx && musicGain) {
+    const t = ctx.currentTime
+    musicGain.gain.cancelScheduledValues(t)
+    musicGain.gain.setValueAtTime(musicGain.gain.value, t)
+    musicGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6)
+  }
+}
+
+export function setMusic(on: boolean) {
+  musicWanted = on
+  localStorage.setItem(MUSIC_KEY, on ? '1' : '0')
+  if (on) startMusic()
+  else stopMusic()
+  for (const l of musicListeners) l(on)
 }

@@ -11,7 +11,7 @@ import { WalletDialog } from '@/ui/WalletDialog'
 import { Guide } from '@/ui/Guide'
 import { reducedMotion } from '@/lib/motion'
 import { growthStage } from '@/lib/econ'
-import { isMuted, onMuteChange, setMuted, sfx } from '@/lib/sound'
+import { isMusicOn, isMuted, onMusicChange, onMuteChange, setMusic, setMuted, sfx, startMusic } from '@/lib/sound'
 
 const GUIDE_SEEN = 'tavern-deeds:guide-seen'
 const MAX_IN_FLIGHT = 24
@@ -32,6 +32,22 @@ export default function App() {
   const [muted, setMutedState] = useState(isMuted)
   const released = useRef(new Set<string>()) // lots the player abandoned: not a loss
   useEffect(() => onMuteChange(setMutedState), [])
+  const [music, setMusicState] = useState(isMusicOn)
+  useEffect(() => onMusicChange(setMusicState), [])
+  // browsers only allow audio after the player interacts: start the music then
+  useEffect(() => {
+    const go = () => {
+      startMusic()
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+    }
+    window.addEventListener('pointerdown', go)
+    window.addEventListener('keydown', go)
+    return () => {
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+    }
+  }, [])
 
   const act: Act = useCallback(
     (method, args, opts) => {
@@ -229,7 +245,7 @@ export default function App() {
 
       {/* left: map controls */}
       <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
-        <MapControls onZoom={(f) => gameRef.current?.zoomBy(f)} onCenter={() => gameRef.current?.recenter()} onGuide={() => setGuideOpen(true)} muted={muted} onMute={() => setMuted(!muted)} />
+        <MapControls onZoom={(f) => gameRef.current?.zoomBy(f)} onCenter={() => gameRef.current?.recenter()} onGuide={() => setGuideOpen(true)} muted={muted} onMute={() => setMuted(!muted)} music={music} onMusic={() => setMusic(!music)} />
       </div>
 
       {/* right: panel */}
