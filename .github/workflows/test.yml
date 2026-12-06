@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   realm:
-    name: Realm tests (gno v1.8.1)
+    name: Gno tests (gno v1.8.1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,13 +30,20 @@ jobs:
         run: go install ./gnovm/cmd/gno
       # The realm imports packages from the gno examples (avl, ufmt), so test it
       # in place there, at its own module path.
-      - name: Place the realm in the examples tree
+      - name: Place the package and the realm in the examples tree
         run: |
+          pkg=$(sed -n 's/^module = "\(.*\)"/\1/p' harberger/gnomod.toml)
           mod=$(sed -n 's/^module = "\(.*\)"/\1/p' deeds/gnomod.toml)
-          mkdir -p "gno/examples/$mod"
+          mkdir -p "gno/examples/$pkg" "gno/examples/$mod"
+          cp harberger/* "gno/examples/$pkg/"
           cp deeds/* "gno/examples/$mod/"
+          echo "PKG=$pkg" >> "$GITHUB_ENV"
           echo "MOD=$mod" >> "$GITHUB_ENV"
-      - name: gno test
+      - name: gno test (harberger package)
+        working-directory: gno/examples
+        run: gno test -v "./$PKG/"
+      # includes the parity test: the package and the realm's engine agree
+      - name: gno test (realm)
         working-directory: gno/examples
         run: gno test -v "./$MOD/"
 

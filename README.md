@@ -109,11 +109,18 @@ The realm also serves machine-readable state for the web app through `Render`: `
 - Prices are capped at 100,000 GNOT and tax math guards against overflow.
 - There is no admin and no owner key. Nobody can change the rules or take the pool.
 
+## The harberger package
+
+The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0`. It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
+
+A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through both the package and the live realm's engine and checks they agree on every lot, payout and balance after each step.
+
 ## Tests and numbers
 
 | | |
 |---|---|
-| Realm tests | 21 Gno tests (720 lines) for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Realm tests | 22 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Package tests | 11 tests for the harberger package, plus the parity test against the realm's engine (400 actions, about 300 of them successful moves) |
 | Solvency | `TestSolvencyUnderChurn` runs 300 mixed actions and checks after every step that the realm holds exactly what it owes |
 | Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
 | Demo rules | 21 checks run the realm's own test scenarios against the demo chain's TypeScript port, also in CI |
@@ -125,6 +132,7 @@ The realm also serves machine-readable state for the web app through `Render`: `
 ## Project layout
 
 ```
+harberger/              the harberger package: the money rules, for any realm to import
 deeds/                  the Gno realm
   gnomod.toml           module path
   engine.gno            all game rules as plain functions (caller, coins and height passed in)
@@ -136,6 +144,7 @@ deeds/                  the Gno realm
   engine_test.gno       unit tests, including the solvency check
   deeds_test.gno        end-to-end tests of the public functions with real coins
   worlds_test.gno       world seats: the 50-holder cap, overflow and foreclosure
+  parity_test.gno       the harberger package and this engine agree, step by step
 web/                    the village (Vite, React, TypeScript, Tailwind)
   src/game/             canvas isometric renderer: world layout, voxel drawing, sprites, movement
   src/lib/              chain reads, game wallet and transaction engine, block watcher, demo chain (sim.ts)
@@ -157,7 +166,7 @@ cd gno
 make install          # installs gno, gnokey and gnodev
 ```
 
-**Realm tests** (21 tests, gno v1.8.1):
+**Realm tests** (22 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
 
 ```sh
 cd deeds
@@ -213,7 +222,6 @@ Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the vil
 
 - Seasons with a snapshot gallery of the village.
 - A "neighbour bonus" that pays extra to clusters of lots with the same emoji.
-- A small public package so other realms can reuse the Harberger engine.
 
 ## License
 
