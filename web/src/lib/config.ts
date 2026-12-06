@@ -1,5 +1,10 @@
 // Network settings. Override with VITE_* variables (see .env.example).
+// ?demo plays against a simulated chain in the browser (lib/sim.ts): no wallet,
+// no testnet GNOT, nothing real.
+const demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')
+
 export const config = {
+  demo,
   rpc: import.meta.env.VITE_RPC ?? 'https://rpc.onyx.testnets.gno.land:443',
   chainId: import.meta.env.VITE_CHAIN_ID ?? 'onyx-1',
   realm:

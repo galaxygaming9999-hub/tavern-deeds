@@ -7,9 +7,9 @@ import { Label } from '@/components/ui/label'
 import { config } from '@/lib/config'
 import { fmtGnot, HAT_NAMES, hatIndex, parseGnot } from '@/lib/econ'
 import { connectAdena, fundFromAdena, hasAdena } from '@/lib/adena'
-import { forgetKey, isValidKeyHex, newKeyHex, storedKey, type TxEngine } from '@/lib/wallet'
+import { forgetKey, isValidKeyHex, newKeyHex, storedKey, type Engine } from '@/lib/wallet'
 import { GoldButton, WoodButton } from './Panels'
-import { HatSwatch } from './Hud'
+import { demoURL, HatSwatch, realGameURL } from './Hud'
 
 const SEND_FEE = 1_000 // keep enough for the cash-out transaction's own fee
 
@@ -26,7 +26,7 @@ export function WalletDialog({
   onOpenChange: (o: boolean) => void
   address: string | null
   balance: number | null
-  engine: TxEngine | null
+  engine: Engine | null
   activateKey: (hex: string) => Promise<string>
   onForget: () => void
 }) {
@@ -108,6 +108,47 @@ export function WalletDialog({
     )
   }
 
+  if (config.demo)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="board-panel max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="pixel text-xl text-amber">Demo wallet</DialogTitle>
+            <DialogDescription className="text-[13.5px] leading-relaxed">
+              You're playing on a simulated chain in this browser, with the realm's own rules and pretend GNOT. Nothing is signed or sent, and
+              nothing is saved when you leave.
+            </DialogDescription>
+          </DialogHeader>
+          {address && (
+            <div className="grid gap-4">
+              <div className="flex items-center gap-3 rounded-[4px] bg-black/25 p-3">
+                <HatSwatch addr={address} className="size-8" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] text-muted-foreground">{HAT_NAMES[hatIndex(address)]} hat · pretend balance</div>
+                  <div className="tabular text-lg font-extrabold text-gold">{balance === null ? '…' : fmtGnot(balance, 4)}</div>
+                  <div className="tabular truncate text-xs text-muted-foreground">{address}</div>
+                </div>
+              </div>
+              <GoldButton
+                onClick={() => {
+                  engine?.topUp?.()
+                  toast.success('Added 25 pretend GNOT.')
+                }}
+              >
+                Add 25 pretend GNOT
+              </GoldButton>
+              <a
+                href={realGameURL()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#6b4c2e] bg-[#3a2a1d] px-3 py-2 text-sm text-foreground transition hover:bg-[#47331f]"
+              >
+                Play for real on the Onyx testnet
+              </a>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="board-panel max-h-[90dvh] overflow-y-auto sm:max-w-md">
@@ -125,6 +166,9 @@ export function WalletDialog({
               Create my game wallet
             </GoldButton>
             <WoodButton onClick={() => setImporting(true)}>I have a key to restore</WoodButton>
+            <a href={demoURL()} className="text-center text-[13px] font-bold text-amber underline-offset-2 hover:underline">
+              Just looking? Try the demo: no wallet, no GNOT
+            </a>
           </div>
         )}
 
@@ -184,6 +228,11 @@ export function WalletDialog({
                 Copy address and open the faucet <ExternalLink className="size-3.5" />
               </a>
               <p className="text-xs text-muted-foreground">You need about 2 GNOT to claim a lot with a few days of deposit, plus a little for gas. A tend costs under 0.01 GNOT.</p>
+              {!balance && (
+                <a href={demoURL()} className="text-[13px] font-bold text-amber underline-offset-2 hover:underline">
+                  No testnet GNOT yet? Try the demo first
+                </a>
+              )}
             </section>
 
             <section className="grid gap-2.5">

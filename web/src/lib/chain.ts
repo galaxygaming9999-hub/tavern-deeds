@@ -1,5 +1,6 @@
 import { GnoJSONRPCProvider } from '@gnolang/gno-js-client'
 import { config } from './config'
+import { simReads } from './sim'
 
 // Shapes returned by the realm's api/state and api/player routes (api.gno).
 export type Plot = {
@@ -70,6 +71,7 @@ export function provider(): Promise<GnoJSONRPCProvider> {
 }
 
 export async function readState(world: number): Promise<BoardState> {
+  if (config.demo) return simReads.state(world)
   const p = await provider()
   return JSON.parse(await p.getRenderOutput(config.realm, 'api/state/' + world)) as BoardState
 }
@@ -77,16 +79,19 @@ export async function readState(world: number): Promise<BoardState> {
 export type WorldsState = { maxHolders: number; open: number; worlds: { world: number; holders: number; owned: number }[] }
 
 export async function readWorlds(): Promise<WorldsState> {
+  if (config.demo) return simReads.worlds()
   const p = await provider()
   return JSON.parse(await p.getRenderOutput(config.realm, 'api/worlds')) as WorldsState
 }
 
 export async function readPlayer(addr: string): Promise<PlayerState> {
+  if (config.demo) return simReads.player(addr)
   const p = await provider()
   return JSON.parse(await p.getRenderOutput(config.realm, 'api/player/' + addr)) as PlayerState
 }
 
 export async function readBalance(addr: string): Promise<number> {
+  if (config.demo) return simReads.balance(addr)
   const p = await provider()
   try {
     return await p.getBalance(addr, 'ugnot')
@@ -109,6 +114,7 @@ async function rpc<T>(method: string, params: Record<string, unknown>): Promise<
 }
 
 export async function latestHeight(): Promise<number> {
+  if (config.demo) return simReads.height()
   const s = await rpc<{ sync_info: { latest_block_height: string } }>('status', {})
   return Number(s.sync_info.latest_block_height)
 }
@@ -121,6 +127,7 @@ export type BlockInfo = {
 }
 
 export async function blockInfo(height: number): Promise<BlockInfo> {
+  if (config.demo) return simReads.block(height)
   const b = await rpc<{
     block: { header: { time: string }; data: { txs: string[] | null } }
   }>('block', { height: String(height) })

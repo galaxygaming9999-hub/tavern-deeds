@@ -9,12 +9,15 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 > Built for the Gnome Tavern hackathon. Runs on the Gno.land testnet with test GNOT. It is a game, not an investment.
 
 - **Play:** https://galaxygaming9999-hub.github.io/tavern-deeds/
+- **Try it with no wallet:** https://galaxygaming9999-hub.github.io/tavern-deeds/?demo (a simulated chain in your browser, with pretend GNOT)
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 (Onyx testnet, deployed at block 1,669,586, tx `cZJyO4vo+3sklKRCe6L6gWMbsw/JPORSIO7z1SAbjmM=`)
 - **Demo video:** coming soon
 
-## Two ways to play
+## Three ways to play
 
 **The village (web app).** An isometric voxel world you walk around with WASD, the arrow keys, or by clicking. Stand on a lot and the action bar tells you what Space or E will do there. A guide on first launch explains every rule with small animated scenes.
+
+**The demo.** Add `?demo` to the address and the same game runs against a simulated chain in your browser: a demo wallet with pretend GNOT, blocks every two seconds and a village of simulated neighbours who tend, claim, reprice and now and then buy a bargain lot. The rules are a line-for-line port of `engine.gno` (`web/src/lib/sim.ts`), and `npx tsx scripts/sim-check.ts` in `web/` runs the realm's own test scenarios against it. Nothing is signed or sent, and nothing is saved.
 
 **gnoweb.** The realm draws its own board as an isometric picture with `Render()`. Plot pages, the rules and transaction links all work in any gnoweb, with no app at all.
 

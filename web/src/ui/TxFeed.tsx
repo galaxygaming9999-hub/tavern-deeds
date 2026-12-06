@@ -55,7 +55,7 @@ export function TxFeed({ txs }: { txs: TrackedTx[] }) {
               {t.status === 'failed' && (t.error ?? 'Failed')}
             </span>
           </span>
-          {t.hash && (
+          {t.hash && !config.demo && (
             <a
               href={`${config.explorer}/transactions/details?txhash=${encodeURIComponent(t.hash)}&chainId=${config.chainId}`}
               target="_blank"

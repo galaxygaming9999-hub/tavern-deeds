@@ -232,6 +232,18 @@ export class TxEngine {
   }
 }
 
+/** What the game needs from a wallet: the real TxEngine, or the demo's SimEngine. */
+export type Engine = {
+  readonly address: string
+  onChange: (tx: TrackedTx) => void
+  call: TxEngine['call']
+  send: TxEngine['send']
+  learn: (method: string, used: number) => void
+  learnFromError: (method: string, raw: string) => boolean
+  resync: () => void
+  topUp?: (ugnot?: number) => void
+}
+
 export function explain(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
   if (/insufficient funds|insufficient coins/i.test(raw)) return 'Not enough GNOT in your game wallet.'

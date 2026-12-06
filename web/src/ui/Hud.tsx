@@ -5,6 +5,17 @@ import type { Ticker } from '@/lib/useChain'
 import type { TrackedTx } from '@/lib/wallet'
 import { fmtGnot, HATS, hatIndex, shortAddr } from '@/lib/econ'
 import { cn } from '@/lib/utils'
+import { config } from '@/lib/config'
+
+/** The real game's address: this page without ?demo. */
+export function realGameURL(): string {
+  return location.pathname
+}
+
+/** The demo's address: this page with ?demo. */
+export function demoURL(): string {
+  return location.pathname + '?demo'
+}
 
 export function HatSwatch({ addr, className }: { addr: string | null; className?: string }) {
   const c = addr ? HATS[hatIndex(addr)] : '#6b5a48'
@@ -36,7 +47,7 @@ export function WalletChip({
     >
       {address ? <HatSwatch addr={address} /> : <Wallet className="size-5 text-amber" />}
       <span className="flex flex-col leading-tight">
-        <span className="text-[13px] font-extrabold text-amber">{address ? 'Game wallet' : 'Make a game wallet'}</span>
+        <span className="text-[13px] font-extrabold text-amber">{config.demo ? 'Demo wallet' : address ? 'Game wallet' : 'Make a game wallet'}</span>
         <span className="tabular text-xs text-muted-foreground">
           {address ? `${shortAddr(address)} · ${balance === null ? '…' : fmtGnot(balance)}` : 'No pop-ups, every tap on-chain'}
         </span>
@@ -155,6 +166,16 @@ export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: Tra
           <Stat label="avg confirm" value={avg === null ? '–' : avg.toFixed(1) + 's'} />
         </div>
         <Pips txs={txs} />
+        {config.demo && (
+          <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-[11px]">
+            <span className="text-muted-foreground">
+              <span className="pixel text-amber">Demo</span> · simulated chain, pretend GNOT
+            </span>
+            <a href={realGameURL()} className="font-extrabold text-amber underline-offset-2 hover:underline">
+              Play on Onyx
+            </a>
+          </div>
+        )}
       </div>
     )
   },

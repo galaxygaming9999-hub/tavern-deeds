@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { C, drawGnome, drawOwnedPlot, drawPool, drawTavern, lanternGlow, drawLantern } from '@/game/sprites'
 import { box, project, top } from '@/game/voxel'
 import { HATS } from '@/lib/econ'
+import { config } from '@/lib/config'
 import { GoldButton, WoodButton } from './Panels'
 import { cn } from '@/lib/utils'
 
@@ -109,6 +110,12 @@ const STEPS: Step[] = [
     title: 'Your game wallet',
     body: (
       <>
+        {config.demo && (
+          <p>
+            <b>This is the demo.</b> It runs on a simulated chain in your browser with a demo wallet of pretend GNOT, so nothing here is real
+            and nothing is saved. The rules are the realm's own.
+          </p>
+        )}
         <p>
           The game makes a wallet that lives in this browser and signs your moves itself, so there's <b>no pop-up on every tap</b>. Fund it once
           from Adena or the testnet faucet. Cash out back to Adena whenever you like.

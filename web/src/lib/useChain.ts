@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { blockInfo, latestHeight, readBalance, readPlayer, readState, readWorlds, type BoardState, type PlayerState, type WorldsState } from './chain'
-import { loadWallet, saveKey, storedKey, TxEngine, type TrackedTx } from './wallet'
+import { config } from './config'
+import { SimEngine } from './sim'
+import { loadWallet, saveKey, storedKey, TxEngine, type Engine, type TrackedTx } from './wallet'
 
 export type Ticker = {
   height: number
@@ -19,7 +21,7 @@ export type Session = {
   player: PlayerState | null
   balance: number | null
   address: string | null
-  engine: TxEngine | null
+  engine: Engine | null
   txs: TrackedTx[]
   ticker: Ticker
   error: string | null
@@ -32,7 +34,7 @@ export function useChain() {
   const [board, setBoard] = useState<BoardState | null>(null)
   const [player, setPlayer] = useState<PlayerState | null>(null)
   const [balance, setBalance] = useState<number | null>(null)
-  const [engine, setEngine] = useState<TxEngine | null>(null)
+  const [engine, setEngine] = useState<Engine | null>(null)
   const [txs, setTxs] = useState<TrackedTx[]>([])
   const [ticker, setTicker] = useState<Ticker>({ height: 0, blockMs: null, txsInBlock: 0, recentTxs: 0, online: true })
   const [error, setError] = useState<string | null>(null)
@@ -116,11 +118,17 @@ export function useChain() {
     [upsert],
   )
 
-  // restore a saved game wallet
+  // restore a saved game wallet; the demo always starts with a fresh demo wallet
   useEffect(() => {
+    if (config.demo) {
+      const eng = new SimEngine()
+      eng.onChange = upsert
+      setEngine(eng)
+      return
+    }
     const k = storedKey()
     if (k) activateKey(k).catch((e) => setError(String(e)))
-  }, [activateKey])
+  }, [activateKey, upsert])
 
   // board every 3s; me every 4s
   useEffect(() => {
