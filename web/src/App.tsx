@@ -5,7 +5,7 @@ import { Game, type Focus } from '@/game/engine'
 import { useChain } from '@/lib/useChain'
 import { ActionBar } from '@/ui/ActionBar'
 import { ChainTicker, MapControls, WalletChip, WorldSwitcher } from '@/ui/Hud'
-import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act } from '@/ui/Panels'
+import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act, type ActOpts } from '@/ui/Panels'
 import { ChipLayer, TxFeed, type Chip } from '@/ui/TxFeed'
 import { WalletDialog } from '@/ui/WalletDialog'
 import { Guide } from '@/ui/Guide'
@@ -49,6 +49,7 @@ export default function App() {
     }
   }, [])
 
+  const followUps = useRef(new Map<number, { method: string; args: string[]; opts: ActOpts }>())
   const act: Act = useCallback(
     (method, args, opts) => {
       if (!engine) {
@@ -63,7 +64,9 @@ export default function App() {
       }
       if (!world) return
       const a = WORLD_FIRST.has(method) ? [String(world), ...args] : args
-      engine.call(method, a, opts.plot ? { ...opts, plot: { ...opts.plot, world } } : opts)
+      const { then, ...o } = opts
+      const tx = engine.call(method, a, o.plot ? { ...o, plot: { ...o.plot, world } } : o)
+      if (then) followUps.current.set(tx.id, then)
     },
     [engine, txs, world],
   )
@@ -183,6 +186,11 @@ export default function App() {
           else sfx.confirmed()
         }
         if (tx.status === 'failed') toast.error(`${tx.label}: ${tx.error ?? 'failed'}`)
+        const next = followUps.current.get(tx.id)
+        if (next && (tx.status === 'confirmed' || tx.status === 'failed')) {
+          followUps.current.delete(tx.id)
+          if (tx.status === 'confirmed') handlers.current.act(next.method, next.args, next.opts)
+        }
         if (tx.status === 'confirmed' && tx.method !== 'Tend') toast.success(`${tx.label} confirmed in block #${tx.height}`)
       }),
     [onTx],

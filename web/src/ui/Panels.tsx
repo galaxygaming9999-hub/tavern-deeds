@@ -25,7 +25,9 @@ import { HatSwatch } from './Hud'
 import { cn } from '@/lib/utils'
 import { Pix } from './Pix'
 
-export type Act = (method: string, args: string[], opts: { label: string; send?: number; plot?: { x: number; y: number; world?: number } }) => void
+export type ActOpts = { label: string; send?: number; plot?: { x: number; y: number; world?: number } }
+/** `then` runs once this move is confirmed (e.g. the deposit top-up after a buy). */
+export type Act = (method: string, args: string[], opts: ActOpts & { then?: { method: string; args: string[]; opts: ActOpts } }) => void
 
 export function Sheet({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -302,7 +304,19 @@ function BuyForm({
       ) : (
         <GoldButton
           disabled={!validPrice || short}
-          onClick={() => act('Buy', [String(x), String(y), String(price)], { label: `${owned ? 'Buy' : 'Claim'} lot (${x}, ${y})`, send, plot: { x, y } })}
+          onClick={() => {
+            // Buy with only the minimum deposit, so an owner who raises the
+            // price in the same block cannot take more than the listed price:
+            // the buy fails instead. The rest of the deposit follows as a top-up.
+            const first = cost + minDeposit(price ?? 0, r)
+            const rest = send - first
+            act('Buy', [String(x), String(y), String(price)], {
+              label: `${owned ? 'Buy' : 'Claim'} lot (${x}, ${y})`,
+              send: first,
+              plot: { x, y },
+              then: rest > 0 ? { method: 'TopUp', args: [String(x), String(y)], opts: { label: `Deposit for (${x}, ${y})`, send: rest, plot: { x, y } } } : undefined,
+            })
+          }}
         >
           {short ? 'Not enough GNOT: fund your wallet' : `${owned ? 'Buy' : 'Claim'} for ${fmtGnot(send)}`}
         </GoldButton>
