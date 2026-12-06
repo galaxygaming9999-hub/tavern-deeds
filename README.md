@@ -1,5 +1,7 @@
 # 🍺 Tavern Deeds
 
+[![Tests](https://github.com/galaxygaming9999-hub/tavern-deeds/actions/workflows/test.yml/badge.svg)](https://github.com/galaxygaming9999-hub/tavern-deeds/actions/workflows/test.yml)
+
 **Name your price. Pay tax on it. Anyone can buy you out.**
 
 Tavern Deeds is a night-time gnome village on Gno.land where land is held under a *Harberger tax*. There are 144 lots. You walk your gnome to a lot, claim it and name your own price. You pay a small tax on that price, and you must sell to anyone who pays it. Every coin of tax goes to the people holding lots.
@@ -107,6 +109,19 @@ The realm also serves machine-readable state for the web app through `Render`: `
 - Prices are capped at 100,000 GNOT and tax math guards against overflow.
 - There is no admin and no owner key. Nobody can change the rules or take the pool.
 
+## Tests and numbers
+
+| | |
+|---|---|
+| Realm tests | 21 Gno tests (720 lines) for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Solvency | `TestSolvencyUnderChurn` runs 300 mixed actions and checks after every step that the realm holds exactly what it owes |
+| Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
+| Demo rules | 21 checks run the realm's own test scenarios against the demo chain's TypeScript port, also in CI |
+| Deploy | 174,521 bytes of storage and 142M gas on Onyx (about 18.5 GNOT), at block 1,669,586 |
+| Gas per move | Tend about 6M, claim about 13M (measured on a local chain) |
+| Page cost | Drawing the full 144-lot village for gnoweb takes 672M gas, under a quarter of a gnoweb page's budget of about 3B |
+| Speed | A 12-tap burst of tends confirmed 12 of 12 in 1.0 to 1.4 seconds each on a local chain |
+
 ## Project layout
 
 ```
@@ -117,13 +132,17 @@ deeds/                  the Gno realm
   api.gno               JSON state for the web app
   svg.gno               the isometric board picture for gnoweb
   render.gno            gnoweb pages: board, lots, rules
+  scene.gno             the village scenery, generated from the game's sprites
   engine_test.gno       unit tests, including the solvency check
   deeds_test.gno        end-to-end tests of the public functions with real coins
+  worlds_test.gno       world seats: the 50-holder cap, overflow and foreclosure
 web/                    the village (Vite, React, TypeScript, Tailwind)
   src/game/             canvas isometric renderer: world layout, voxel drawing, sprites, movement
-  src/lib/              chain reads, game wallet and transaction engine, block watcher
+  src/lib/              chain reads, game wallet and transaction engine, block watcher, demo chain (sim.ts)
   src/ui/               HUD, action bar, panels, wallet, guide
   scripts/seed-local.mjs  fills a local village with activity for testing
+  scripts/sim-check.ts    runs the realm's test scenarios against the demo chain
+  scripts/scene/gen.ts    regenerates deeds/scene.gno from the game's sprites
 ```
 
 Keeping the rules in plain functions means the tests check the real logic with exact block heights and amounts.
@@ -138,7 +157,7 @@ cd gno
 make install          # installs gno, gnokey and gnodev
 ```
 
-**Realm tests** (18 tests, gno v1.8.1):
+**Realm tests** (21 tests, gno v1.8.1):
 
 ```sh
 cd deeds
