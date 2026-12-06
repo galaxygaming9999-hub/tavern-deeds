@@ -8,9 +8,9 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 > Built for the Gnome Tavern hackathon. Runs on the Gno.land testnet with test GNOT. It is a game, not an investment.
 
-- **Play:** `TODO: GitHub Pages URL`
-- **Realm on gnoweb:** `TODO: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern`
-- **Demo video:** `TODO`
+- **Play:** https://galaxygaming9999-hub.github.io/tavern-deeds/
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern (Onyx testnet, deployed at block 1,664,868)
+- **Demo video:** coming soon
 
 ## Two ways to play
 
