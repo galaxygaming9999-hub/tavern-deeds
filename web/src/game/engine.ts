@@ -1,5 +1,5 @@
 import type { BoardState, Plot } from '@/lib/chain'
-import { growthStage, HATS, hatIndex, isWilted } from '@/lib/econ'
+import { growthStage, HATS, hatIndex, isWilted, shortAddr } from '@/lib/econ'
 import { reducedMotion } from '@/lib/motion'
 import {
   BOARD,
@@ -49,6 +49,11 @@ type Particle = { x: number; y: number; z: number; vx: number; vy: number; vz: n
 type Drawable = { depth: number; draw: (ctx: CanvasRenderingContext2D) => void }
 
 const SPEED = 3.2 // tiles per second
+const STROLL = 0.75 // villagers amble, tiles per second
+const MAX_VILLAGERS = 24
+
+/** Another holder's gnome, strolling between their own lots. */
+type Villager = { owner: string; x: number; y: number; route: { x: number; y: number }[]; restUntil: number; facing: Facing; walking: boolean; seed: number }
 
 // Screen-aligned movement in world terms: "up" on screen is -x -y.
 const DIRS: Record<string, [number, number]> = {
@@ -85,6 +90,7 @@ export class Game {
   private hover: { x: number; y: number } | null = null
   private focus: Focus = null
   private pendingInteract: Focus = null
+  private villagers = new Map<string, Villager>()
 
   onFocus: (f: Focus) => void = () => {}
   onInteract: (f: Focus) => void = () => {}
@@ -111,6 +117,7 @@ export class Game {
       this.last = now
       this.t += dt
       this.update(dt)
+      this.strollVillagers(dt)
       this.render()
       this.raf = requestAnimationFrame(loop)
     }
@@ -478,6 +485,83 @@ export class Game {
     return { x: (sx - this.cam.x) * this.cam.zoom + w / 2, y: (sy - this.cam.y) * this.cam.zoom + h / 2 }
   }
 
+  /** A spot on one of the owner's lots, away from the plot's edge. */
+  private lotSpot(lots: Plot[], v: Villager): { x: number; y: number } {
+    v.seed = (v.seed * 1103515245 + 12345) >>> 0
+    const p = lots[v.seed % lots.length]
+    const { wx, wy } = plotToWorld(p.x, p.y)
+    const r = (v.seed >>> 8) & 0xff
+    return { x: wx + 0.28 + (r & 15) / 15 * 0.44, y: wy + 0.28 + (r >> 4) / 15 * 0.44 }
+  }
+
+  /** Keep one gnome per other holder (recent tenders first), each pottering between its own lots. */
+  private strollVillagers(dt: number) {
+    const b = this.board
+    if (!b) {
+      this.villagers.clear()
+      return
+    }
+    const lotsOf = new Map<string, Plot[]>()
+    const order = [...b.plots].sort((a, c) => c.lastTend - a.lastTend)
+    for (const p of order) {
+      if (p.owner === this.me) continue
+      const l = lotsOf.get(p.owner)
+      if (l) l.push(p)
+      else if (lotsOf.size < MAX_VILLAGERS) lotsOf.set(p.owner, [p])
+    }
+    for (const k of [...this.villagers.keys()]) if (!lotsOf.has(k)) this.villagers.delete(k)
+    const still = reducedMotion()
+    for (const [owner, lots] of lotsOf) {
+      let v = this.villagers.get(owner)
+      const onOwnLot = (x: number, y: number) => {
+        const q = worldToPlot(x, y)
+        return !!q && lots.some((p) => p.x === q.x && p.y === q.y)
+      }
+      if (!v) {
+        let seed = 0
+        for (let i = 0; i < owner.length; i++) seed = (seed * 31 + owner.charCodeAt(i)) >>> 0
+        v = { owner, x: 0, y: 0, route: [], restUntil: this.t + (seed % 40) / 10, facing: 'py', walking: false, seed }
+        const s0 = this.lotSpot(lots, v)
+        v.x = s0.x
+        v.y = s0.y
+        this.villagers.set(owner, v)
+      }
+      // the lot it stood on was sold or abandoned: hop back onto one it holds
+      if (!v.route.length && !onOwnLot(v.x, v.y)) {
+        const s0 = this.lotSpot(lots, v)
+        v.x = s0.x
+        v.y = s0.y
+      }
+      if (still) {
+        v.walking = false
+        v.route = []
+        continue
+      }
+      if (!v.route.length) {
+        v.walking = false
+        if (this.t < v.restUntil) continue
+        const to = this.lotSpot(lots, v)
+        v.route = findPath(v.x, v.y, to.x, to.y)
+      }
+      const next = v.route[0]
+      const dx = next.x - v.x
+      const dy = next.y - v.y
+      const dist = Math.hypot(dx, dy)
+      const stepLen = STROLL * dt
+      if (dist <= stepLen) {
+        v.x = next.x
+        v.y = next.y
+        v.route.shift()
+        if (!v.route.length) v.restUntil = this.t + 3 + ((v.seed >>> 4) % 70) / 10
+      } else {
+        v.x += (dx / dist) * stepLen
+        v.y += (dy / dist) * stepLen
+        v.walking = true
+        v.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'px' : 'nx') : dy > 0 ? 'py' : 'ny'
+      }
+    }
+  }
+
   private render() {
     const ctx = this.ctx
     const d = this.dpr()
@@ -539,21 +623,26 @@ export class Game {
       items.push({ depth: wx + wy + 0.55, draw: (ctx) => this.drawPending(ctx, wx, wy, pl, landed) })
     }
 
-    // villagers: owners who tended recently idle on their newest plot
-    if (b) {
-      const seen = new Set<string>()
-      const recent = [...b.plots].filter((p) => p.lastTend > 0 && height - p.lastTend < 1200).sort((a, c) => c.lastTend - a.lastTend)
-      for (const p of recent) {
-        if (seen.has(p.owner) || p.owner === this.me || seen.size >= 16) continue
-        seen.add(p.owner)
-        const { wx, wy } = plotToWorld(p.x, p.y)
-        const hat = HATS[hatIndex(p.owner)]
-        const phase = (p.x * 7 + p.y * 3) % 10
-        items.push({
-          depth: wx + wy + 1.25,
-          draw: (ctx) => drawGnome(ctx, wx + 0.72, wy + 0.72, { hat, t: this.t + phase, facing: 'py', scale: 0.9, dim: true, coat: '#4a3a5a' }),
-        })
-      }
+    // villagers: other holders stroll between their own lots, a tiny address above each
+    for (const v of this.villagers.values()) {
+      const hat = HATS[hatIndex(v.owner)]
+      const phase = v.seed % 10
+      items.push({
+        depth: v.x + v.y + 0.3,
+        draw: (ctx) => {
+          drawGnome(ctx, v.x, v.y, { hat, t: this.t + phase, walking: v.walking, facing: v.facing, scale: 0.9, dim: true, coat: '#4a3a5a' })
+          const top = project(v.x, v.y, 1.05)
+          ctx.font = '600 6px "Nunito Sans Variable", system-ui, sans-serif'
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'bottom'
+          ctx.fillStyle = 'rgba(10,12,28,0.55)'
+          ctx.fillText(shortAddr(v.owner), top.x + 0.5, top.y + 0.5)
+          ctx.fillStyle = 'rgba(236,226,206,0.62)'
+          ctx.fillText(shortAddr(v.owner), top.x, top.y)
+          ctx.textAlign = 'start'
+          ctx.textBaseline = 'alphabetic'
+        },
+      })
     }
 
     // buildings
