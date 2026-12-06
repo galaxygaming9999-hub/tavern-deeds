@@ -2,37 +2,91 @@ package tavern
 
 // api.gno serves machine-readable state for the web app through Render:
 //
-//	"api/state"          the whole board as JSON
-//	"api/player/<addr>"  one player's dividends, earnings and tends
+//	"api/state"          world 1 as JSON
+//	"api/state/<n>"      world n as JSON
+//	"api/worlds"         every world's seats
+//	"api/player/<addr>"  one player's world, dividends, earnings and tends
 //
 // Reading through Render keeps the realm the single source of truth: the web
 // app only draws what these routes return.
 
 import (
+	"chain/runtime"
 	"strconv"
 	"strings"
 )
+
+func renderAPI(path string) string {
+	h := runtime.ChainHeight()
+	switch {
+	case path == "state":
+		view(0)
+		return renderState(h)
+	case strings.HasPrefix(path, "state/"):
+		n, err := strconv.Atoi(strings.TrimPrefix(path, "state/"))
+		if err != nil || !view(n-1) {
+			return `{"error":"no such world"}`
+		}
+		return renderState(h)
+	case path == "worlds":
+		return renderWorlds()
+	case strings.HasPrefix(path, "player/"):
+		return renderPlayer(address(strings.TrimPrefix(path, "player/")))
+	}
+	return `{"error":"unknown route"}`
+}
+
+func renderWorlds() string {
+	var b strings.Builder
+	b.WriteString(`{"maxHolders":`)
+	b.WriteString(strconv.Itoa(MaxHolders))
+	b.WriteString(`,"open":`)
+	b.WriteString(strconv.Itoa(openWorld() + 1))
+	b.WriteString(`,"worlds":[`)
+	for i, x := range worlds {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(`{"world":`)
+		b.WriteString(strconv.Itoa(i + 1))
+		b.WriteString(`,"holders":`)
+		b.WriteString(strconv.Itoa(x.holders))
+		b.WriteString(`,"owned":`)
+		b.WriteString(strconv.Itoa(x.owned))
+		b.WriteString("}")
+	}
+	b.WriteString("]}")
+	return b.String()
+}
 
 func renderState(h int64) string {
 	var b strings.Builder
 	b.WriteString(`{"height":`)
 	b.WriteString(i64(h))
+	b.WriteString(`,"world":`)
+	b.WriteString(strconv.Itoa(worldNum()))
+	b.WriteString(`,"worlds":`)
+	b.WriteString(strconv.Itoa(len(worlds)))
+	b.WriteString(`,"holders":`)
+	b.WriteString(strconv.Itoa(wd.holders))
+	b.WriteString(`,"maxHolders":`)
+	b.WriteString(strconv.Itoa(MaxHolders))
 	b.WriteString(`,"owned":`)
-	b.WriteString(strconv.Itoa(owned))
+	b.WriteString(strconv.Itoa(wd.owned))
 	b.WriteString(`,"accPerPlot":`)
-	b.WriteString(i64(accPerPlot))
+	b.WriteString(i64(wd.accPerPlot))
 	b.WriteString(`,"totalTax":`)
-	b.WriteString(i64(totalTax))
+	b.WriteString(i64(wd.totalTax))
 	b.WriteString(`,"totalFees":`)
-	b.WriteString(i64(totalFees))
+	b.WriteString(i64(wd.totalFees))
 	b.WriteString(`,"totalVolume":`)
-	b.WriteString(i64(totalVolume))
+	b.WriteString(i64(wd.totalVolume))
 	b.WriteString(`,"totalSales":`)
-	b.WriteString(strconv.Itoa(totalSales))
+	b.WriteString(strconv.Itoa(wd.totalSales))
 	b.WriteString(`,"totalTends":`)
-	b.WriteString(strconv.Itoa(totalTends))
+	b.WriteString(strconv.Itoa(wd.totalTends))
 	b.WriteString(`,"txCount":`)
-	b.WriteString(strconv.Itoa(txCount))
+	b.WriteString(strconv.Itoa(wd.txCount))
 	b.WriteString(`,"rules":{"size":`)
 	b.WriteString(strconv.Itoa(Size))
 	b.WriteString(`,"minPrice":`)
@@ -54,7 +108,7 @@ func renderState(h int64) string {
 	}
 	b.WriteString(`]},"plots":[`)
 	first := true
-	for i, p := range plots {
+	for i, p := range wd.plots {
 		if p == nil {
 			continue
 		}
@@ -78,7 +132,7 @@ func renderState(h int64) string {
 		b.WriteString(`,"taxPaid":`)
 		b.WriteString(i64(p.TaxPaid + owed))
 		b.WriteString(`,"unclaimed":`)
-		b.WriteString(i64(accPerPlot - p.DivSnapshot))
+		b.WriteString(i64(wd.accPerPlot - p.DivSnapshot))
 		b.WriteString(`,"acquired":`)
 		b.WriteString(i64(p.Acquired))
 		b.WriteString(`,"sales":`)
@@ -94,7 +148,7 @@ func renderState(h int64) string {
 		b.WriteString("}")
 	}
 	b.WriteString(`],"activity":[`)
-	for i, line := range activity {
+	for i, line := range wd.activity {
 		if i > 0 {
 			b.WriteString(",")
 		}
@@ -108,10 +162,18 @@ func renderPlayer(addr address) string {
 	var b strings.Builder
 	b.WriteString(`{"address":`)
 	b.WriteString(jstr(addr.String()))
+	b.WriteString(`,"seat":`)
+	b.WriteString(strconv.Itoa(seatOf(addr) + 1))
+	b.WriteString(`,"home":`)
+	b.WriteString(strconv.Itoa(homeWorld(addr) + 1))
 	b.WriteString(`,"pending":`)
 	b.WriteString(i64(pendingFor(addr)))
 	b.WriteString(`,"earned":`)
-	b.WriteString(i64(getFrom(earned, addr)))
+	var earnedAll int64
+	for _, x := range worlds {
+		earnedAll += getFrom(x.earned, addr)
+	}
+	b.WriteString(i64(earnedAll))
 	b.WriteString(`,"tends":`)
 	b.WriteString(strconv.Itoa(countOf(tendsBy, addr)))
 	b.WriteString("}")

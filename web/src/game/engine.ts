@@ -32,6 +32,16 @@ import {
 } from './sprites'
 import { box, project, shade, top, TH, TW, unproject } from './voxel'
 
+type PendingLot = {
+  x: number
+  y: number
+  world: number
+  claim: boolean // a Buy: show the lot as it will look once ours
+  since: number // engine time it started
+  doneAt?: number // engine time the block answered
+  ok?: boolean
+}
+
 export type Focus = { kind: 'plot'; x: number; y: number } | { kind: Landmark } | null
 
 type Particle = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; color: string; size: number }
@@ -68,6 +78,10 @@ export class Game {
   private cam = { x: 0, y: 0, zoom: 1.45, follow: true }
   private drag: { sx: number; sy: number; cx: number; cy: number; moved: boolean } | null = null
   private particles: Particle[] = []
+  /** Lots with a move waiting for its block, keyed by transaction id. */
+  private pendingLots = new Map<number, PendingLot>()
+  /** The world on screen; pending marks only show in their own world. */
+  world = 1
   private hover: { x: number; y: number } | null = null
   private focus: Focus = null
   private pendingInteract: Focus = null
@@ -255,6 +269,20 @@ export class Game {
       const a = Math.random() * Math.PI * 2
       const sp = 0.6 + Math.random() * 0.8
       this.particles.push({ x, y, z: 0.3, vx: Math.cos(a) * sp * 0.5, vy: Math.sin(a) * sp * 0.5, vz: 1.2 + Math.random(), life: 0, max: 0.6 + Math.random() * 0.4, color, size: 3 })
+    }
+  }
+
+  /** Mark a lot as waiting for a block: a pulsing amber ring, and for a claim a ghost of the lot to come. */
+  markPending(id: number, x: number, y: number, world: number, claim: boolean) {
+    if (!this.pendingLots.has(id)) this.pendingLots.set(id, { x, y, world, claim, since: this.t })
+  }
+
+  /** The block answered: the ring turns moss (or red) and fades. */
+  settlePending(id: number, ok: boolean) {
+    const p = this.pendingLots.get(id)
+    if (p) {
+      p.doneAt = this.t
+      p.ok = ok
     }
   }
 
@@ -497,6 +525,20 @@ export class Game {
       }
     }
 
+    // lots waiting for a block
+    for (const [id, pl] of this.pendingLots) {
+      const age = pl.doneAt === undefined ? 0 : this.t - pl.doneAt
+      // keep a confirmed claim's ghost until the board shows the lot as ours, so it never blinks out
+      const landed = !!b?.plots.some((q) => q.x === pl.x && q.y === pl.y && q.owner === this.me)
+      if (age > 1.4 && (!pl.ok || !pl.claim || landed || age > 8)) {
+        this.pendingLots.delete(id)
+        continue
+      }
+      if (pl.world !== this.world) continue
+      const { wx, wy } = plotToWorld(pl.x, pl.y)
+      items.push({ depth: wx + wy + 0.55, draw: (ctx) => this.drawPending(ctx, wx, wy, pl, landed) })
+    }
+
     // villagers: owners who tended recently idle on their newest plot
     if (b) {
       const seen = new Set<string>()
@@ -609,6 +651,61 @@ export class Game {
 
   private sil?: { a: HTMLCanvasElement; b: HTMLCanvasElement }
   /** Draw the covered part of the player's gnome as a solid amber shape. */
+  private drawPending(ctx: CanvasRenderingContext2D, wx: number, wy: number, pl: PendingLot, landed: boolean) {
+    const still = reducedMotion()
+    const waiting = pl.doneAt === undefined
+    const age = waiting ? 0 : this.t - pl.doneAt!
+    const fade = waiting ? 1 : Math.max(0, 1 - Math.max(0, age - 0.6) / 0.8)
+    // the lot to come, half there, bobbing gently while the block is out
+    if (pl.claim && !landed && pl.ok !== false && this.me) {
+      ctx.save()
+      ctx.globalAlpha = waiting ? 0.42 + (still ? 0 : Math.sin((this.t - pl.since) * 4) * 0.12) : 0.75
+      drawOwnedPlot(ctx, wx, wy, HATS[hatIndex(this.me)], 0, false, false, this.t)
+      ctx.restore()
+    }
+    // the ring: amber while waiting, moss once confirmed, red if it failed
+    const color = waiting ? '255,181,71' : pl.ok ? '127,211,106' : '255,107,94'
+    const pulse = waiting && !still ? 0.5 + 0.5 * Math.sin((this.t - pl.since) * 5) : 1
+    const grow = waiting ? 0 : Math.min(1, age / 0.5) * 0.08
+    const a = project(wx - grow, wy - grow, 0.08)
+    const b2 = project(wx + 1 + grow, wy - grow, 0.08)
+    const c = project(wx + 1 + grow, wy + 1 + grow, 0.08)
+    const d = project(wx - grow, wy + 1 + grow, 0.08)
+    ctx.strokeStyle = `rgba(${color},${(0.45 + 0.55 * pulse) * fade})`
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b2.x, b2.y)
+    ctx.lineTo(c.x, c.y)
+    ctx.lineTo(d.x, d.y)
+    ctx.closePath()
+    ctx.stroke()
+    if (waiting) {
+      // three amber blocks circle above the lot: the move is out, waiting for its block
+      const spin = still ? 0 : (this.t - pl.since) * 2.4
+      for (let i = 0; i < 3; i++) {
+        const ang = spin + (i * Math.PI * 2) / 3
+        const bx = wx + 0.5 + Math.cos(ang) * 0.26 - 0.05
+        const by = wy + 0.5 + Math.sin(ang) * 0.26 - 0.05
+        box(ctx, bx, by, 1.15 + (still ? 0 : Math.sin(spin * 2 + i) * 0.04), 0.1, 0.1, 0.1, C.amber, { top: 1.1 })
+      }
+    } else if (pl.ok && age < 1.2) {
+      // a moss tick rises from the lot
+      const p = project(wx + 0.5, wy + 0.5, 1.1 + age * 0.4)
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.strokeStyle = '#7fd36a'
+      ctx.lineWidth = 4
+      ctx.lineCap = 'square'
+      ctx.beginPath()
+      ctx.moveTo(p.x - 8, p.y)
+      ctx.lineTo(p.x - 2, p.y + 6)
+      ctx.lineTo(p.x + 9, p.y - 6)
+      ctx.stroke()
+      ctx.restore()
+    }
+  }
+
   private silhouette(ctx: CanvasRenderingContext2D, player: Drawable, cover: Drawable[]) {
     const w = ctx.canvas.width
     const h = ctx.canvas.height

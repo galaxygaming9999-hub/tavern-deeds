@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { blockInfo, latestHeight, readBalance, readPlayer, readState, type BoardState, type PlayerState } from './chain'
+import { blockInfo, latestHeight, readBalance, readPlayer, readState, readWorlds, type BoardState, type PlayerState, type WorldsState } from './chain'
 import { loadWallet, saveKey, storedKey, TxEngine, type TrackedTx } from './wallet'
 
 export type Ticker = {
@@ -11,6 +11,10 @@ export type Ticker = {
 }
 
 export type Session = {
+  /** The world on screen (1-based); null until we know where to start. */
+  world: number | null
+  setWorld: (w: number) => void
+  worlds: WorldsState | null
   board: BoardState | null
   player: PlayerState | null
   balance: number | null
@@ -35,15 +39,40 @@ export function useChain() {
   const txsRef = useRef<TrackedTx[]>([])
   const listeners = useRef(new Set<(tx: TrackedTx) => void>())
   const address = engine?.address ?? null
+  const [world, setWorldState] = useState<number | null>(null)
+  const [worlds, setWorlds] = useState<WorldsState | null>(null)
+  const worldRef = useRef<number | null>(null)
+  const chosen = useRef(false) // the player picked a world: stop following home
 
   const refreshBoard = useCallback(async () => {
     try {
-      setBoard(await readState())
+      const ws = await readWorlds()
+      setWorlds(ws)
+      if (worldRef.current === null) {
+        // start where a newcomer would be seated; the player's own world wins once known
+        worldRef.current = ws.open
+        setWorldState(ws.open)
+      }
+      const w = worldRef.current
+      const b = await readState(w)
+      if (b.world === worldRef.current) setBoard(b) // drop answers for a world we left
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
   }, [])
+
+  const setWorld = useCallback(
+    (w: number) => {
+      chosen.current = true
+      if (w === worldRef.current) return
+      worldRef.current = w
+      setWorldState(w)
+      setBoard(null)
+      refreshBoard()
+    },
+    [refreshBoard],
+  )
 
   const refreshMe = useCallback(async () => {
     if (!address) return
@@ -51,10 +80,17 @@ export function useChain() {
       const [pl, bal] = await Promise.all([readPlayer(address), readBalance(address)])
       setPlayer(pl)
       setBalance(bal)
+      // go home on load, and follow the player when their seat moves
+      if (!chosen.current && pl.home !== worldRef.current) {
+        worldRef.current = pl.home
+        setWorldState(pl.home)
+        setBoard(null)
+        refreshBoard()
+      }
     } catch {
       /* keep the last values */
     }
-  }, [address])
+  }, [address, refreshBoard])
 
   const upsert = useCallback((tx: TrackedTx) => {
     const list = txsRef.current
@@ -166,6 +202,6 @@ export function useChain() {
     }
   }, [])
 
-  const session: Session = { board, player, balance, address, engine, txs, ticker, error }
+  const session: Session = { world, setWorld, worlds, board, player, balance, address, engine, txs, ticker, error }
   return { session, activateKey, refreshBoard, refreshMe, onTx, setEngine }
 }

@@ -22,7 +22,7 @@ export type TrackedTx = {
   height?: number
   gasUsed?: number
   error?: string
-  plot?: { x: number; y: number }
+  plot?: { x: number; y: number; world?: number }
 }
 
 function toHex(b: Uint8Array): string {
@@ -145,7 +145,7 @@ export class TxEngine {
   call(
     method: string,
     args: string[],
-    opts: { label: string; send?: number; plot?: { x: number; y: number } },
+    opts: { label: string; send?: number; plot?: { x: number; y: number; world?: number } },
   ): TrackedTx {
     const msg = MsgCall.encode({
       caller: this.address,
@@ -172,7 +172,7 @@ export class TxEngine {
     label: string,
     typeUrl: string,
     value: Uint8Array,
-    plot?: { x: number; y: number },
+    plot?: { x: number; y: number; world?: number },
   ): TrackedTx {
     const tx: TrackedTx = { id: this.nextId++, label, method, status: 'signing', sentAt: Date.now(), plot }
     this.onChange(tx)

@@ -31,6 +31,10 @@ export type Rules = {
 
 export type BoardState = {
   height: number
+  world: number // 1-based
+  worlds: number // how many are open
+  holders: number // different addresses holding lots in this world
+  maxHolders: number
   owned: number
   accPerPlot: number
   totalTax: number
@@ -46,6 +50,8 @@ export type BoardState = {
 
 export type PlayerState = {
   address: string
+  seat: number // world where this address holds lots, 0 if none
+  home: number // its seat, or where a newcomer is placed
   pending: number
   earned: number
   tends: number
@@ -63,9 +69,16 @@ export function provider(): Promise<GnoJSONRPCProvider> {
   return providerPromise
 }
 
-export async function readState(): Promise<BoardState> {
+export async function readState(world: number): Promise<BoardState> {
   const p = await provider()
-  return JSON.parse(await p.getRenderOutput(config.realm, 'api/state')) as BoardState
+  return JSON.parse(await p.getRenderOutput(config.realm, 'api/state/' + world)) as BoardState
+}
+
+export type WorldsState = { maxHolders: number; open: number; worlds: { world: number; holders: number; owned: number }[] }
+
+export async function readWorlds(): Promise<WorldsState> {
+  const p = await provider()
+  return JSON.parse(await p.getRenderOutput(config.realm, 'api/worlds')) as WorldsState
 }
 
 export async function readPlayer(addr: string): Promise<PlayerState> {

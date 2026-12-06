@@ -7,7 +7,7 @@ import { Buffer } from 'buffer'
 
 globalThis.Buffer ??= Buffer
 
-const [k1, k2, rpc = 'http://127.0.0.1:26657', realm = 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern'] = process.argv.slice(2)
+const [k1, k2, rpc = 'http://127.0.0.1:26657', realm = 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'] = process.argv.slice(2)
 if (!k1 || !k2) {
   console.error('usage: node scripts/seed-local.mjs <hexKey1> <hexKey2> [rpc] [realm]')
   process.exit(1)
@@ -34,19 +34,19 @@ async function call(p, func, args, send = 0, gas = 40_000_000) {
 
 const a = await player(k1)
 const b = await player(k2)
-const claim = (p, x, y, price, days = 4) => call(p, 'Buy', [String(x), String(y), String(price * GNOT)], GNOT + Math.ceil(price * GNOT * 0.02 * days))
-const tend = async (p, x, y, n) => { for (let i = 0; i < n; i++) await call(p, 'Tend', [String(x), String(y)], 0, 10_000_000) }
+const claim = (p, x, y, price, days = 4) => call(p, 'Buy', ['1', String(x), String(y), String(price * GNOT)], GNOT + Math.ceil(price * GNOT * 0.02 * days))
+const tend = async (p, x, y, n) => { for (let i = 0; i < n; i++) await call(p, 'Tend', ['1', String(x), String(y)], 0, 10_000_000) }
 
 // player A: a cluster near the tavern, well tended
 await claim(a, 2, 11, 5); await tend(a, 2, 11, 32)
 await claim(a, 3, 11, 4); await tend(a, 3, 11, 12)
 await claim(a, 5, 10, 6); await tend(a, 5, 10, 4)
-await call(a, 'Decorate', ['2', '11', '🍄', 'Mushroom Patch'])
+await call(a, 'Decorate', ['1', '2', '11', '🍄', 'Mushroom Patch'])
 // player B: lots across the lane, one bought from A
 await claim(b, 6, 11, 3); await tend(b, 6, 11, 2)
 await claim(b, 7, 9, 8)
 await claim(b, 1, 8, 2); await tend(b, 1, 8, 10)
-await call(b, 'Decorate', ['1', '8', '🌻', 'Sunny Corner'])
-await call(b, 'Buy', ['5', '10', String(9 * GNOT)], 6 * GNOT + Math.ceil(9 * GNOT * 0.02 * 3))
+await call(b, 'Decorate', ['1', '1', '8', '🌻', 'Sunny Corner'])
+await call(b, 'Buy', ['1', '5', '10', String(9 * GNOT)], 6 * GNOT + Math.ceil(9 * GNOT * 0.02 * 3))
 await tend(b, 5, 10, 1)
 console.log('\nseeded:', a.address, b.address)

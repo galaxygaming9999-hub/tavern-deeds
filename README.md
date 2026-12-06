@@ -9,7 +9,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 > Built for the Gnome Tavern hackathon. Runs on the Gno.land testnet with test GNOT. It is a game, not an investment.
 
 - **Play:** https://galaxygaming9999-hub.github.io/tavern-deeds/
-- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern (Onyx testnet, deployed at block 1,664,868)
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 (Onyx testnet, deployed at block 1,669,586, tx `cZJyO4vo+3sklKRCe6L6gWMbsw/JPORSIO7z1SAbjmM=`)
 - **Demo video:** coming soon
 
 ## Two ways to play
@@ -62,25 +62,31 @@ In Tavern Deeds, the tax is also the yield. Holding a lot is like being in a liq
 
 ## Contract
 
-Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern`
+Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2`
 
 | Function | Coins to send | What it does |
 |---|---|---|
-| `Buy(x, y, newPrice)` | cost + deposit | Claim an empty lot (cost 1 GNOT) or buy an owned one (cost = its price). Anything above the cost becomes your deposit, which must cover at least one period of tax at `newPrice`. |
-| `SetPrice(x, y, newPrice)` | none | Change your lot's price. |
-| `TopUp(x, y)` | any | Add to your lot's deposit. |
-| `Withdraw(x, y, amount)` | none | Take part of your deposit back. |
-| `Abandon(x, y)` | none | Give up the lot and get the rest of your deposit back. |
-| `Decorate(x, y, emoji, label)` | none | Pick an emoji from the palette and a short name. |
-| `Tend(x, y)` | none | Water your crop. Counts toward its growth stage. |
-| `Claim()` | none | Withdraw your dividends. |
-| `Poke()` | none | Collect tax from every lot now and foreclose empty deposits. Anyone can call it. |
+| `Buy(world, x, y, newPrice)` | cost + deposit | Claim an empty lot (cost 1 GNOT) or buy an owned one (cost = its price). Anything above the cost becomes your deposit, which must cover at least one period of tax at `newPrice`. |
+| `SetPrice(world, x, y, newPrice)` | none | Change your lot's price. |
+| `TopUp(world, x, y)` | any | Add to your lot's deposit. |
+| `Withdraw(world, x, y, amount)` | none | Take part of your deposit back. |
+| `Abandon(world, x, y)` | none | Give up the lot and get the rest of your deposit back. |
+| `Decorate(world, x, y, emoji, label)` | none | Pick an emoji from the palette and a short name. |
+| `Tend(world, x, y)` | none | Water your crop. Counts toward its growth stage. |
+| `Claim()` | none | Withdraw your dividends from every world you have held lots in. |
+| `Poke(world)` | none | Collect tax from every lot in that world now and foreclose empty deposits. Anyone can call it. |
 | `Pending(addr)` | (read) | Your claimable dividends. |
-| `PlotOwner(x, y)` | (read) | Owner and price of a lot, for other realms to use. |
+| `HomeWorld(addr)` | (read) | The world you hold lots in, or 0. |
+| `Worlds()` | (read) | How many worlds exist. |
+| `PlotOwner(world, x, y)` | (read) | Owner and price of a lot, for other realms to use. |
 
-Prices are in `ugnot` (1 GNOT = 1,000,000 ugnot). Coordinates go from 0 to 11.
+Prices are in `ugnot` (1 GNOT = 1,000,000 ugnot). Coordinates go from 0 to 11. Worlds are numbered from 1.
 
-The realm also serves machine-readable state for the web app through `Render`: `:api/state` (the whole board, rules and activity as JSON) and `:api/player/<address>`.
+### Worlds
+
+A world is one village of 144 lots with its own tax pool, and it seats 50 lot holders. You hold lots in one world at a time. When every world is full, the next newcomer's claim opens a new world. Anyone can visit any world. The game seats you in the first world with room, and the arrows at the top switch worlds.
+
+The realm also serves machine-readable state for the web app through `Render`: `:api/state/<world>` (one world's board, rules and activity as JSON), `:api/worlds` (seats per world) and `:api/player/<address>`.
 
 ### How the money works
 
@@ -136,12 +142,12 @@ cd deeds
 gno test -v .
 ```
 
-On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern` and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern` from `gno/examples`.
+On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2` and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2` from `gno/examples`.
 
 **Local chain with the realm loaded** (gnoweb on http://localhost:8888, RPC on 26657):
 
 ```sh
-gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern \
+gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 \
   -add-account <your-test-address>=100000000000ugnot
 ```
 
@@ -169,13 +175,15 @@ Use throwaway keys only.
 ```sh
 gnokey maketx addpkg \
   -pkgdir ./deeds \
-  -pkgpath gno.land/r/<your-address>/village/tavern \
-  -gas-fee 10000000ugnot -gas-wanted 100000000 \
+  -pkgpath gno.land/r/<your-address>/village/tavern/v2 \
+  -gas-fee 1000000ugnot -gas-wanted 250000000 \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
   <your-key-name>
 ```
 
-Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the village.
+Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the village. Deploy a copy of `deeds/` without the `_test.gno` files: they are not needed on chain and storage costs 100 ugnot a byte (about 18.5 GNOT for the realm, 142M gas).
+
+**The gnoweb picture.** `deeds/scene.gno` is generated from the game's own sprites, so the on-chain village looks like the game. After changing the art in `web/src/game/`, run `npx tsx scripts/scene/gen.ts ../deeds/scene.gno` from `web/`.
 
 **Web app.** `npm run build` in `web/` writes a static site to `web/dist` (relative paths, so it works from any sub-folder). The GitHub Actions workflow in `.github/workflows/pages.yml` builds and publishes it to GitHub Pages on every push to `main`. To point it at another realm, set the `VITE_*` variables from `web/.env.example` at build time.
 

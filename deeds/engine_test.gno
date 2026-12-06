@@ -30,16 +30,16 @@ func (l *ledger) pays(out []transfer) {
 // uncredited dividends and dust.
 func owes() int64 {
 	var total int64
-	for _, p := range plots {
+	for _, p := range wd.plots {
 		if p != nil {
-			total += p.Deposit + (accPerPlot - p.DivSnapshot)
+			total += p.Deposit + (wd.accPerPlot - p.DivSnapshot)
 		}
 	}
 	balances.Iterate("", "", func(k string, v any) bool {
 		total += v.(int64)
 		return false
 	})
-	return total + dust
+	return total + wd.dust
 }
 
 func checkSolvent(t *testing.T, l *ledger) {
@@ -80,16 +80,16 @@ func TestClaimEmptyPlot(t *testing.T) {
 	if len(out) != 0 {
 		t.Fatalf("claiming an empty plot should pay no one, got %d transfers", len(out))
 	}
-	p := plots[4*Size+3]
+	p := wd.plots[4*Size+3]
 	if p == nil || p.Owner != alice || p.Price != price || p.Deposit != MinDeposit(price) {
 		t.Fatalf("unexpected plot state after claim")
 	}
-	if owned != 1 {
-		t.Fatalf("owned = %d, want 1", owned)
+	if wd.owned != 1 {
+		t.Fatalf("owned = %d, want 1", wd.owned)
 	}
 	// No one held a plot, so the fee waits as dust for the next distribution.
-	if dust != MinPrice {
-		t.Fatalf("dust = %d, want %d", dust, MinPrice)
+	if wd.dust != MinPrice {
+		t.Fatalf("dust = %d, want %d", wd.dust, MinPrice)
 	}
 	checkSolvent(t, l)
 }
@@ -126,13 +126,13 @@ func TestBuyout(t *testing.T) {
 	if out[0].amount != want {
 		t.Fatalf("alice payout = %d, want %d", out[0].amount, want)
 	}
-	p := plots[2*Size+2]
+	p := wd.plots[2*Size+2]
 	if p.Owner != bob || p.Price != 8*gnot || p.Deposit != gnot || p.Sales != 1 {
 		t.Fatalf("unexpected plot state after buyout")
 	}
 	// Alice paid 1 GNOT and sold for 5: 4 GNOT profit, plus dividends.
-	if getFrom(earned, alice) < 4*gnot {
-		t.Fatalf("alice earnings = %d, want at least %d", getFrom(earned, alice), 4*gnot)
+	if getFrom(wd.earned, alice) < 4*gnot {
+		t.Fatalf("alice earnings = %d, want at least %d", getFrom(wd.earned, alice), 4*gnot)
 	}
 	checkSolvent(t, l)
 }
@@ -146,8 +146,8 @@ func TestTaxIsSharedByHolders(t *testing.T) {
 
 	settleAll(PeriodBlocks) // one full period
 	tax := 2 * PeriodTax(10*gnot)
-	if totalTax != tax {
-		t.Fatalf("totalTax = %d, want %d", totalTax, tax)
+	if wd.totalTax != tax {
+		t.Fatalf("totalTax = %d, want %d", wd.totalTax, tax)
 	}
 	after := pendingFor(alice) + pendingFor(bob)
 	if after-before != tax {
@@ -169,14 +169,14 @@ func TestForeclosure(t *testing.T) {
 	mustBuy(t, l, bob, 6, 5, price, MinPrice+10*MinDeposit(price), 0)
 
 	settleAll(2 * PeriodBlocks)
-	if plots[5*Size+5] != nil {
+	if wd.plots[5*Size+5] != nil {
 		t.Fatalf("alice's plot should be foreclosed")
 	}
-	if plots[5*Size+6] == nil {
+	if wd.plots[5*Size+6] == nil {
 		t.Fatalf("bob's plot should still be held")
 	}
-	if owned != 1 {
-		t.Fatalf("owned = %d, want 1", owned)
+	if wd.owned != 1 {
+		t.Fatalf("owned = %d, want 1", wd.owned)
 	}
 	checkSolvent(t, l)
 }
@@ -227,7 +227,7 @@ func TestOwnerActions(t *testing.T) {
 	if err := decorate(alice, 7, 7, "🐉", "Dragon's <b>Den</b> [x](y)", 10); err != nil {
 		t.Fatalf("decorate: %s", err.Error())
 	}
-	p := plots[7*Size+7]
+	p := wd.plots[7*Size+7]
 	if p.Emoji != "🐉" || p.Label != "Dragon's bDenb xy" {
 		t.Fatalf("label not sanitized: %q", p.Label)
 	}
@@ -238,7 +238,7 @@ func TestOwnerActions(t *testing.T) {
 		t.Fatalf("abandon: %s", err.Error())
 	}
 	l.pays(out)
-	if plots[7*Size+7] != nil || owned != 0 {
+	if wd.plots[7*Size+7] != nil || wd.owned != 0 {
 		t.Fatalf("plot should be empty after abandon")
 	}
 	checkSolvent(t, l)
@@ -285,7 +285,7 @@ func TestSolvencyUnderChurn(t *testing.T) {
 		case 0, 1, 2:
 			cost := MinPrice
 			settleAll(h)
-			if p := plots[i]; p != nil {
+			if p := wd.plots[i]; p != nil {
 				if p.Owner == who {
 					continue
 				}
@@ -317,11 +317,11 @@ func TestRender(t *testing.T) {
 	if !strings.Contains(home, "Tavern Deeds") || !strings.Contains(home, "🏠") {
 		t.Fatalf("home page missing content")
 	}
-	if !strings.Contains(Render("plot/0/0"), "Buy this plot") {
+	if !strings.Contains(Render("plot/0/0"), "Buy this lot") {
 		t.Fatalf("plot page missing buy link")
 	}
 	empty := Render("plot/1/1")
-	if !strings.Contains(empty, "Claim this plot") {
+	if !strings.Contains(empty, "Claim this lot") {
 		t.Fatalf("empty plot page missing claim link")
 	}
 	// Claim link pre-fills price 5 GNOT and sends fee + 3 days of tax (1.3 GNOT).
@@ -368,19 +368,19 @@ func TestTend(t *testing.T) {
 			t.Fatalf("tend failed: %s", err.Error())
 		}
 	}
-	p := plots[3*Size+2]
+	p := wd.plots[3*Size+2]
 	if p.Tends != 5 || p.LastTend != 114 {
 		t.Fatalf("tends=%d lastTend=%d, want 5 and 114", p.Tends, p.LastTend)
 	}
-	if totalTends != 5 || countOf(tendsBy, alice) != 5 {
-		t.Fatalf("tend counters wrong: total=%d alice=%d", totalTends, countOf(tendsBy, alice))
+	if wd.totalTends != 5 || countOf(tendsBy, alice) != 5 {
+		t.Fatalf("tend counters wrong: total=%d alice=%d", wd.totalTends, countOf(tendsBy, alice))
 	}
 	// Tending moves no coins.
 	checkSolvent(t, l)
 
 	// A new owner starts with a fresh plot; the old owner's lifetime count stays.
 	mustBuy(t, l, bob, 2, 3, 6*gnot, 6*gnot, 120)
-	if plots[3*Size+2].Tends != 0 {
+	if wd.plots[3*Size+2].Tends != 0 {
 		t.Fatalf("a bought plot should start untended")
 	}
 	if countOf(tendsBy, alice) != 5 {
@@ -421,33 +421,35 @@ func TestStateAPI(t *testing.T) {
 	}
 }
 
-func TestBoardSVG(t *testing.T) {
+func TestVillageSVG(t *testing.T) {
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 100)
-	svg := boardSVG()
-	if !strings.HasPrefix(svg, "<svg") || !strings.HasSuffix(svg, "</svg>") {
-		t.Fatalf("not an svg document")
+	svg := villageSVG(-1)
+	if !strings.HasPrefix(svg, "data:image/svg+xml;charset=utf-8,%3Csvg") || !strings.HasSuffix(svg, "%3C/svg%3E") {
+		t.Fatalf("not an svg data URI")
 	}
-	// 144 grass blocks plus one house, placed with <use>.
-	if n := strings.Count(svg, "<use"); n != NumPlots+1 {
-		t.Fatalf("uses = %d, want %d", n, NumPlots+1)
+	// The URI must hold no raw character that ends a markdown link or image.
+	if strings.ContainsAny(svg, " <>#()\"\n") {
+		t.Fatalf("svg data URI has an unencoded character")
 	}
-	if !strings.Contains(svg, `#h`+strconv.Itoa(HatIndex(alice))+`"`) {
-		t.Fatalf("house should use alice's hat colour")
+	// alice's lot shows her flag colour; an untended lot grows no crop.
+	soil := "%3Cuse%20href='%23s" + strconv.Itoa(HatIndex(alice)) + "'"
+	if strings.Count(svg, soil) != 1 {
+		t.Fatalf("alice's lot should be drawn once with her hat colour")
 	}
-	// Worst case: every plot owned. The home page must stay well inside the
-	// 3B gas budget of a gnoweb query.
-	for i := 0; i < NumPlots; i++ {
-		if plots[i] == nil {
-			mustBuy(t, l, bob, i%Size, i/Size, 5*gnot, 2*gnot, 100)
-		}
+	if strings.Contains(svg, "href='%23c") {
+		t.Fatalf("an untended lot has no crop")
 	}
-	if n := strings.Count(boardSVG(), "<use"); n != NumPlots*2 {
-		t.Fatalf("full board uses = %d, want %d", n, NumPlots*2)
+	if !strings.Contains(svg, "href='%23p0'") {
+		t.Fatalf("pool should be at level 0")
 	}
-	if !strings.Contains(Render(""), "data:image/svg+xml;base64,") {
-		t.Fatalf("home page should embed the board image")
+	// The lot view outlines its lot.
+	if !strings.Contains(villageSVG(5), "href='%23f'") {
+		t.Fatalf("lot view should draw the focus outline")
+	}
+	if growthStage(0) != 0 || growthStage(2) != 1 || growthStage(9) != 2 || growthStage(29) != 3 || growthStage(30) != 4 {
+		t.Fatalf("growth stages differ from the game")
 	}
 }
 

@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
-import { BookOpen, LocateFixed, Minus, Plus, Wallet } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, LocateFixed, Minus, Plus, Wallet } from 'lucide-react'
+import type { WorldsState } from '@/lib/chain'
 import type { Ticker } from '@/lib/useChain'
 import type { TrackedTx } from '@/lib/wallet'
 import { fmtGnot, HATS, hatIndex, shortAddr } from '@/lib/econ'
@@ -41,6 +42,53 @@ export function WalletChip({
         </span>
       </span>
     </button>
+  )
+}
+
+/** Which world is on screen, its seats, and a way to step between worlds. */
+export function WorldSwitcher({
+  world,
+  worlds,
+  seat,
+  onChange,
+}: {
+  world: number | null
+  worlds: WorldsState | null
+  seat: number
+  onChange: (w: number) => void
+}) {
+  if (!world || !worlds) return null
+  const n = worlds.worlds.length
+  const info = worlds.worlds[world - 1]
+  const holders = info?.holders ?? 0
+  const full = holders >= worlds.maxHolders
+  const step =
+    'grid size-8 place-items-center rounded-[4px] text-amber transition hover:bg-white/5 disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-amber'
+  return (
+    <div className="board-panel pointer-events-auto flex items-center gap-1 rounded-md px-1.5 py-1.5">
+      <button className={step} disabled={world <= 1} onClick={() => onChange(world - 1)} aria-label="Previous world">
+        <ChevronLeft className="size-4" />
+      </button>
+      <div className="flex min-w-[7.5rem] flex-col items-center px-1 leading-tight">
+        <span className="text-[13px] font-extrabold text-amber">
+          <span className="pixel">World</span> <span className="num">{world}</span>
+          <span className="text-[11px] font-bold text-muted-foreground"> of {n}</span>
+        </span>
+        {seat && seat !== world ? (
+          <button className="text-[11px] font-bold text-amber underline-offset-2 hover:underline" onClick={() => onChange(seat)}>
+            Back to your world {seat}
+          </button>
+        ) : (
+          <span className="tabular text-[11px] text-muted-foreground">
+            {seat === world ? 'yours · ' : ''}
+            {holders}/{worlds.maxHolders} holders{full ? ' · full' : ''}
+          </span>
+        )}
+      </div>
+      <button className={step} disabled={world >= n} onClick={() => onChange(world + 1)} aria-label="Next world">
+        <ChevronRight className="size-4" />
+      </button>
+    </div>
   )
 }
 

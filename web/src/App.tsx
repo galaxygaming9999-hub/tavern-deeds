@@ -4,7 +4,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { Game, type Focus } from '@/game/engine'
 import { useChain } from '@/lib/useChain'
 import { ActionBar } from '@/ui/ActionBar'
-import { ChainTicker, MapControls, WalletChip } from '@/ui/Hud'
+import { ChainTicker, MapControls, WalletChip, WorldSwitcher } from '@/ui/Hud'
 import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act } from '@/ui/Panels'
 import { ChipLayer, TxFeed, type Chip } from '@/ui/TxFeed'
 import { WalletDialog } from '@/ui/WalletDialog'
@@ -13,10 +13,12 @@ import { reducedMotion } from '@/lib/motion'
 
 const GUIDE_SEEN = 'tavern-deeds:guide-seen'
 const MAX_IN_FLIGHT = 24
+// Realm functions that act on a lot take the world first; Poke takes only the world.
+const WORLD_FIRST = new Set(['Buy', 'SetPrice', 'TopUp', 'Withdraw', 'Abandon', 'Decorate', 'Tend', 'Poke'])
 
 export default function App() {
   const { session, activateKey, onTx, setEngine } = useChain()
-  const { board, player, balance, address, engine, txs, ticker } = session
+  const { board, player, balance, address, engine, txs, ticker, world, setWorld, worlds } = session
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tickerRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
@@ -38,9 +40,11 @@ export default function App() {
         toast('Easy there: two dozen moves are still waiting for a block.')
         return
       }
-      engine.call(method, args, opts)
+      if (!world) return
+      const a = WORLD_FIRST.has(method) ? [String(world), ...args] : args
+      engine.call(method, a, opts.plot ? { ...opts, plot: { ...opts.plot, world } } : opts)
     },
-    [engine, txs],
+    [engine, txs, world],
   )
 
   // keep the latest handlers reachable from the game loop
@@ -113,13 +117,22 @@ export default function App() {
   useEffect(() => {
     if (gameRef.current) gameRef.current.me = address
   }, [address])
+  useEffect(() => {
+    if (gameRef.current && world) gameRef.current.world = world
+  }, [world])
 
   // transaction side effects: flying chips, bursts on the lot, failure toasts
   useEffect(
     () =>
       onTx((tx) => {
         const g = gameRef.current
-        if (tx.status === 'pending' && tx.plot && g && tickerRef.current && !reducedMotion()) {
+        // mark the lot while its move waits for a block (tends have their own swing)
+        if (g && tx.plot && tx.method !== 'Tend') {
+          if (tx.status === 'signing' || tx.status === 'pending') g.markPending(tx.id, tx.plot.x, tx.plot.y, tx.plot.world ?? g.world, tx.method === 'Buy')
+          else g.settlePending(tx.id, tx.status === 'confirmed')
+        }
+        const here = !tx.plot?.world || tx.plot.world === g?.world
+        if (tx.status === 'pending' && tx.plot && g && here && tickerRef.current && !reducedMotion()) {
           const from = g.plotToClient(tx.plot.x, tx.plot.y)
           // land on the pip row, where this move's pip waits for its block
           const pips = tickerRef.current.querySelector('[data-pips]') ?? tickerRef.current
@@ -129,7 +142,7 @@ export default function App() {
           requestAnimationFrame(() => requestAnimationFrame(() => setChips((cs) => cs.map((c) => (c.id === tx.id ? { ...c, go: true } : c)))))
           setTimeout(() => setChips((cs) => cs.filter((c) => c.id !== tx.id)), 680)
         }
-        if ((tx.status === 'confirmed' || tx.status === 'failed') && tx.plot && g) g.confirmBurst(tx.plot.x, tx.plot.y, tx.status === 'confirmed')
+        if ((tx.status === 'confirmed' || tx.status === 'failed') && tx.plot && g && here) g.confirmBurst(tx.plot.x, tx.plot.y, tx.status === 'confirmed')
         if (tx.status === 'failed') toast.error(`${tx.label}: ${tx.error ?? 'failed'}`)
         if (tx.status === 'confirmed' && tx.method !== 'Tend') toast.success(`${tx.label} confirmed in block #${tx.height}`)
       }),
@@ -137,6 +150,13 @@ export default function App() {
   )
 
   const closePanel = useCallback(() => setPanel(null), [])
+  const goWorld = useCallback(
+    (w: number) => {
+      setPanel(null)
+      setWorld(w)
+    },
+    [setWorld],
+  )
   const openWallet = useCallback(() => setWalletOpen(true), [])
 
   return (
@@ -152,6 +172,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-muted-foreground">a Harberger village on Gno.land</div>
           </div>
           <WalletChip address={address} balance={balance} onClick={openWallet} />
+          <WorldSwitcher world={world} worlds={worlds} seat={player?.seat ?? 0} onChange={setWorld} />
         </div>
         <div>
           <ChainTicker ref={tickerRef} ticker={ticker} txs={txs} villageTx={board?.txCount ?? 0} />
@@ -166,7 +187,7 @@ export default function App() {
       {/* right: panel */}
       <div className="pointer-events-none absolute top-[10.75rem] right-3 sm:top-[6.25rem]">
         {panel && board && panel.kind === 'plot' && (
-          <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} />
+          <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} seat={player?.seat ?? 0} openWorld={worlds?.open ?? 1} onGoWorld={goWorld} />
         )}
         {panel && board && panel.kind === 'tavern' && <TavernPanel board={board} player={player} me={address} act={act} onClose={closePanel} onNeedWallet={openWallet} />}
         {panel && board && panel.kind === 'board' && <BoardPanel board={board} onClose={closePanel} onGuide={() => setGuideOpen(true)} />}

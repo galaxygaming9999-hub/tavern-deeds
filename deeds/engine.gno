@@ -30,6 +30,7 @@ const (
 	MinDepositPeriods int64 = 1
 
 	MaxLabelLen  = 24
+	MaxHolders   = 50 // different lot holders a world can seat
 	MaxActivity  = 20
 	DefaultEmoji = "🏠"
 )
@@ -63,21 +64,38 @@ type transfer struct {
 	amount int64
 }
 
-var (
+// World is one village: its own 144 lots, tax pool, leaderboard and activity.
+// A world seats at most MaxHolders different lot holders; when every world is
+// full, the next newcomer opens a new one.
+type World struct {
 	plots       []*Plot
 	owned       int   // number of plots with an owner
 	accPerPlot  int64 // cumulative dividend paid per owned plot
 	dust        int64 // undistributed remainder, carried to the next distribution
-	balances    *avl.Tree
-	earned      *avl.Tree // address -> lifetime earnings (dividends + sale profit)
+	earned      *avl.Tree // address -> lifetime earnings here (dividends + sale profit)
 	totalTax    int64
 	totalFees   int64
 	totalVolume int64
 	totalSales  int
 	totalTends  int
-	txCount     int       // successful calls to any public action
-	tendsBy     *avl.Tree // address -> lifetime tends
+	txCount     int       // successful calls to any public action in this world
 	activity    []string
+	holders     int       // different addresses holding at least one lot here
+	lotsOf      *avl.Tree // address -> lots held here
+}
+
+func newWorld() *World {
+	return &World{plots: make([]*Plot, NumPlots), earned: avl.NewTree(), lotsOf: avl.NewTree()}
+}
+
+var (
+	worlds   []*World
+	seats    *avl.Tree // address -> index of the world where it holds lots
+	balances *avl.Tree // address -> dividends credited, claimable in any world
+	tendsBy  *avl.Tree // address -> lifetime tends
+	// wd is the world the current call or render works on. Every entry point
+	// sets it with enter() before touching game state.
+	wd *World
 )
 
 func init() {
@@ -85,20 +103,94 @@ func init() {
 }
 
 func resetState() {
-	plots = make([]*Plot, NumPlots)
-	owned = 0
-	accPerPlot = 0
-	dust = 0
+	worlds = []*World{newWorld()}
+	seats = avl.NewTree()
 	balances = avl.NewTree()
-	earned = avl.NewTree()
-	totalTax = 0
-	totalFees = 0
-	totalVolume = 0
-	totalSales = 0
-	totalTends = 0
-	txCount = 0
 	tendsBy = avl.NewTree()
-	activity = nil
+	wd = worlds[0]
+}
+
+// enter selects world w for the rest of this call. The index one past the last
+// world opens a new world, but only when every existing world is full.
+func enter(w int) error {
+	if w < 0 || w > len(worlds) {
+		return errors.New(ufmt.Sprintf("there is no world %d", w+1))
+	}
+	if w == len(worlds) {
+		if openWorld() != w {
+			return errors.New(ufmt.Sprintf("world %d has free seats: play there first", openWorld()+1))
+		}
+		worlds = append(worlds, newWorld())
+	}
+	wd = worlds[w]
+	return nil
+}
+
+// view selects world w for reading, without ever creating one.
+func view(w int) bool {
+	if w < 0 || w >= len(worlds) {
+		return false
+	}
+	wd = worlds[w]
+	return true
+}
+
+// openWorld is where a newcomer is seated: the first world with a free seat,
+// or the index of the next world if all are full.
+func openWorld() int {
+	for i, x := range worlds {
+		if x.holders < MaxHolders {
+			return i
+		}
+	}
+	return len(worlds)
+}
+
+// seatOf is the world addr holds lots in, or -1.
+func seatOf(addr address) int {
+	if v := seats.Get(addr.String()); v != nil {
+		return v.(int)
+	}
+	return -1
+}
+
+// homeWorld is where addr plays: its seat, or where a newcomer would go.
+func homeWorld(addr address) int {
+	if s := seatOf(addr); s >= 0 {
+		return s
+	}
+	return openWorld()
+}
+
+func worldIndex(x *World) int {
+	for i, y := range worlds {
+		if y == x {
+			return i
+		}
+	}
+	return -1
+}
+
+// gainLot and loseLot keep the holder count and the seat table in step with
+// who holds what in the current world.
+func gainLot(addr address) {
+	n := countOf(wd.lotsOf, addr)
+	wd.lotsOf.Set(addr.String(), n+1)
+	if n == 0 {
+		wd.holders++
+		seats.Set(addr.String(), worldIndex(wd))
+	}
+}
+
+func loseLot(addr address) {
+	n := countOf(wd.lotsOf, addr)
+	if n <= 1 {
+		wd.lotsOf.Remove(addr.String())
+		wd.holders--
+		seats.Remove(addr.String())
+		return
+	}
+	wd.lotsOf.Set(addr.String(), n-1)
 }
 
 // ---- helpers ----
@@ -176,9 +268,9 @@ func getFrom(t *avl.Tree, addr address) int64 {
 
 func logf(format string, args ...any) {
 	line := ufmt.Sprintf(format, args...)
-	activity = append([]string{line}, activity...)
-	if len(activity) > MaxActivity {
-		activity = activity[:MaxActivity]
+	wd.activity = append([]string{line}, wd.activity...)
+	if len(wd.activity) > MaxActivity {
+		wd.activity = wd.activity[:MaxActivity]
 	}
 }
 
@@ -186,31 +278,31 @@ func logf(format string, args ...any) {
 
 // distribute shares amount (plus any carried dust) equally among owned plots.
 func distribute(amount int64) {
-	total := amount + dust
-	if owned == 0 {
-		dust = total
+	total := amount + wd.dust
+	if wd.owned == 0 {
+		wd.dust = total
 		return
 	}
-	share := total / int64(owned)
-	accPerPlot += share
-	dust = total - share*int64(owned)
+	share := total / int64(wd.owned)
+	wd.accPerPlot += share
+	wd.dust = total - share*int64(wd.owned)
 }
 
 // creditDividends moves a plot's unclaimed dividends to its owner's balance.
 func creditDividends(p *Plot) {
-	pending := accPerPlot - p.DivSnapshot
+	pending := wd.accPerPlot - p.DivSnapshot
 	if pending > 0 {
 		addTo(balances, p.Owner, pending)
-		addTo(earned, p.Owner, pending)
+		addTo(wd.earned, p.Owner, pending)
 	}
-	p.DivSnapshot = accPerPlot
+	p.DivSnapshot = wd.accPerPlot
 }
 
 // settleAll charges every owned plot its tax up to height h, forecloses plots
 // whose deposit ran out, and distributes the tax to the remaining owners.
 func settleAll(h int64) {
 	var collected int64
-	for i, p := range plots {
+	for i, p := range wd.plots {
 		if p == nil {
 			continue
 		}
@@ -224,16 +316,17 @@ func settleAll(h int64) {
 		if p.Deposit <= 0 {
 			creditDividends(p)
 			logf("🔨 (%d,%d) foreclosed from %s: deposit ran out", i%Size, i/Size, shortAddr(p.Owner))
-			plots[i] = nil
-			owned--
+			loseLot(p.Owner)
+			wd.plots[i] = nil
+			wd.owned--
 		}
 	}
-	totalTax += collected
+	wd.totalTax += collected
 	distribute(collected)
 }
 
 func ownedPlot(caller address, i int) (*Plot, error) {
-	p := plots[i]
+	p := wd.plots[i]
 	if p == nil {
 		return nil, errors.New("this plot has no owner")
 	}
@@ -257,13 +350,23 @@ func buy(caller address, x, y int, newPrice, sent, h int64) ([]transfer, error) 
 	}
 	settleAll(h)
 
-	p := plots[i]
+	p := wd.plots[i]
 	cost := MinPrice
 	if p != nil {
 		if p.Owner == caller {
 			return nil, errors.New("you already own this plot: use SetPrice to change its price")
 		}
 		cost = p.Price
+	}
+	// One world at a time, and at most MaxHolders holders per world.
+	if s := seatOf(caller); s >= 0 && worlds[s] != wd {
+		return nil, errors.New(ufmt.Sprintf("your lots are in world %d: you hold lots in one world at a time", s+1))
+	}
+	if countOf(wd.lotsOf, caller) == 0 && wd.holders >= MaxHolders {
+		sellerLeaves := p != nil && countOf(wd.lotsOf, p.Owner) == 1
+		if !sellerLeaves {
+			return nil, errors.New(ufmt.Sprintf("this world is full (%d holders): newcomers play in world %d", MaxHolders, openWorld()+1))
+		}
 	}
 	need := cost + MinDeposit(newPrice)
 	if sent < need {
@@ -276,27 +379,29 @@ func buy(caller address, x, y int, newPrice, sent, h int64) ([]transfer, error) 
 	if p == nil {
 		// Land fee goes to everyone already holding a plot.
 		distribute(cost)
-		totalFees += cost
-		owned++
+		wd.totalFees += cost
+		wd.owned++
 		logf("🌱 %s claimed (%d,%d) and priced it at %s", shortAddr(caller), x, y, fmtGnot(newPrice))
 	} else {
 		creditDividends(p)
 		out = append(out, transfer{p.Owner, cost + p.Deposit})
 		if profit := cost - p.PaidFor; profit > 0 {
-			addTo(earned, p.Owner, profit)
+			addTo(wd.earned, p.Owner, profit)
 		}
 		sales = p.Sales + 1
-		totalSales++
+		wd.totalSales++
+		loseLot(p.Owner)
 		logf("💰 %s bought (%d,%d) from %s for %s", shortAddr(caller), x, y, shortAddr(p.Owner), fmtGnot(cost))
 	}
-	totalVolume += cost
+	wd.totalVolume += cost
+	gainLot(caller)
 
-	plots[i] = &Plot{
+	wd.plots[i] = &Plot{
 		Owner:       caller,
 		Price:       newPrice,
 		Deposit:     sent - cost,
 		LastHeight:  h,
-		DivSnapshot: accPerPlot,
+		DivSnapshot: wd.accPerPlot,
 		PaidFor:     cost,
 		Acquired:    h,
 		Sales:       sales,
@@ -371,8 +476,9 @@ func abandon(caller address, x, y int, h int64) ([]transfer, error) {
 	}
 	creditDividends(p)
 	refund := p.Deposit
-	plots[i] = nil
-	owned--
+	loseLot(caller)
+	wd.plots[i] = nil
+	wd.owned--
 	logf("🚪 %s abandoned (%d,%d)", shortAddr(caller), x, y)
 	if refund <= 0 {
 		return nil, nil
@@ -411,7 +517,7 @@ func tend(caller address, x, y int, h int64) error {
 	}
 	p.Tends++
 	p.LastTend = h
-	totalTends++
+	wd.totalTends++
 	addCount(tendsBy, caller, 1)
 	return nil
 }
@@ -431,12 +537,17 @@ func countOf(t *avl.Tree, addr address) int {
 	return 0
 }
 
-// claim pays out every dividend the caller has earned.
+// claim pays out every dividend the caller has earned. Dividends from lots
+// already lost were credited when they were lost; the rest come from the
+// caller's current world.
 func claim(caller address, h int64) ([]transfer, error) {
-	settleAll(h)
-	for _, p := range plots {
-		if p != nil && p.Owner == caller {
-			creditDividends(p)
+	if s := seatOf(caller); s >= 0 {
+		wd = worlds[s]
+		settleAll(h)
+		for _, p := range wd.plots {
+			if p != nil && p.Owner == caller {
+				creditDividends(p)
+			}
 		}
 	}
 	amt := getFrom(balances, caller)
@@ -452,9 +563,13 @@ func claim(caller address, h int64) ([]transfer, error) {
 // be slightly higher.
 func pendingFor(addr address) int64 {
 	total := getFrom(balances, addr)
-	for _, p := range plots {
+	s := seatOf(addr)
+	if s < 0 {
+		return total
+	}
+	for _, p := range worlds[s].plots {
 		if p != nil && p.Owner == addr {
-			total += accPerPlot - p.DivSnapshot
+			total += worlds[s].accPerPlot - p.DivSnapshot
 		}
 	}
 	return total

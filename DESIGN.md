@@ -280,6 +280,15 @@ Stacked-cube figures: boots, coat, belt, block head, white block beard, tall ste
 ### Motion
 Motion confirms action: camera follow eases toward the gnome (exponential, rate 6/s), the focus outline pulses in gold, tends splash water, confirms splash gold and failures red, coins fly to the ticker. With `prefers-reduced-motion: reduce`, the camera snaps instead of easing, the focus outline holds steady at 0.7 opacity, transaction coins do not fly, and guide scenes render one still frame partway through instead of animating.
 
+### The gnoweb page
+
+The realm's own page on gnoweb carries the world as far as gnoweb allows. Gnoweb owns the page chrome, fonts and colours, so the world lives in the picture and in the order of the content:
+
+- **The village picture:** the game's own sprites, recorded as SVG (`deeds/scene.gno`), with each held lot's soil, hat-colour flag and crop added by the chain. It sits in the stepped oak frame, amber top plank included. A lot's page zooms on that lot and outlines it in lantern amber.
+- **One light:** primary actions (Play, Claim this lot, Buy this lot) use gnoweb's `warning` button, its amber; everything else is `outline`. Abandon is `caution outline`.
+- **Cards, not lists:** headline numbers sit in a row of three `gno-frame` cards; the full ledger folds into a `gno-details` block.
+- **Lots, not plots:** copy follows the game's words. Empty lots on the map are 🟫, tilled earth.
+
 ## Do's and Don'ts
 
 ### Do:

@@ -25,7 +25,7 @@ import { HatSwatch } from './Hud'
 import { cn } from '@/lib/utils'
 import { Pix } from './Pix'
 
-export type Act = (method: string, args: string[], opts: { label: string; send?: number; plot?: { x: number; y: number } }) => void
+export type Act = (method: string, args: string[], opts: { label: string; send?: number; plot?: { x: number; y: number; world?: number } }) => void
 
 export function Sheet({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -144,6 +144,9 @@ export function PlotPanel({
   act,
   onClose,
   onNeedWallet,
+  seat = 0,
+  openWorld = 1,
+  onGoWorld,
 }: {
   x: number
   y: number
@@ -153,18 +156,22 @@ export function PlotPanel({
   act: Act
   onClose: () => void
   onNeedWallet: () => void
+  seat?: number
+  openWorld?: number
+  onGoWorld?: (w: number) => void
 }) {
   const p = board.plots.find((q) => q.x === x && q.y === y)
+  const seats = { seat, openWorld, onGoWorld }
   const r = board.rules
   const title = p ? p.label || `Lot (${x}, ${y})` : `Lot (${x}, ${y})`
   return (
     <Sheet title={title} onClose={onClose}>
-      {!p && <BuyForm x={x} y={y} board={board} cost={r.minPrice} me={me} balance={balance} act={act} onNeedWallet={onNeedWallet} />}
+      {!p && <BuyForm x={x} y={y} board={board} cost={r.minPrice} me={me} balance={balance} act={act} onNeedWallet={onNeedWallet} {...seats} />}
       {p && p.owner !== me && (
         <div className="grid gap-5">
           <OwnerLine p={p} />
           <PlotStats p={p} board={board} />
-          <BuyForm x={x} y={y} board={board} cost={p.price} me={me} balance={balance} act={act} onNeedWallet={onNeedWallet} owned={p} />
+          <BuyForm x={x} y={y} board={board} cost={p.price} me={me} balance={balance} act={act} onNeedWallet={onNeedWallet} owned={p} {...seats} />
         </div>
       )}
       {p && p.owner === me && <OwnerTools p={p} board={board} act={act} />}
@@ -217,6 +224,9 @@ function BuyForm({
   act,
   onNeedWallet,
   owned,
+  seat = 0,
+  openWorld = 1,
+  onGoWorld,
 }: {
   x: number
   y: number
@@ -227,7 +237,14 @@ function BuyForm({
   act: Act
   onNeedWallet: () => void
   owned?: Plot
+  seat?: number
+  openWorld?: number
+  onGoWorld?: (w: number) => void
 }) {
+  // the realm seats each holder in one world, at most maxHolders per world
+  const sellerLeaves = !!owned && board.plots.filter((q) => q.owner === owned.owner).length === 1
+  const elsewhere = seat > 0 && seat !== board.world
+  const full = seat === 0 && board.holders >= board.maxHolders && !sellerLeaves
   const r = board.rules
   const [priceIn, setPriceIn] = useState(() => String(owned ? Math.max(5, Math.round((owned.price * 1.5) / UGNOT)) : 5))
   const [days, setDays] = useState(3)
@@ -237,6 +254,25 @@ function BuyForm({
   const deposit = Math.max(taxDay * days, validPrice ? minDeposit(price, r) : 0)
   const send = cost + deposit
   const short = balance !== null && balance < send + 20_000
+  if (me && (elsewhere || full)) {
+    const go = elsewhere ? seat : openWorld
+    return (
+      <div className="grid gap-3">
+        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+          {elsewhere ? (
+            <>
+              Your lots are in <b className="text-foreground">world {seat}</b>. You hold lots in one world at a time, so you can look around here but not claim.
+            </>
+          ) : (
+            <>
+              World {board.world} is full: <b className="text-foreground">{board.maxHolders} holders</b>. Newcomers are seated in world {go}, where every lot works the same way.
+            </>
+          )}
+        </p>
+        {onGoWorld && <GoldButton onClick={() => onGoWorld(go)}>Go to world {go}</GoldButton>}
+      </div>
+    )
+  }
   return (
     <div className="grid gap-4">
       {!owned && (

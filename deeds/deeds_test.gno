@@ -12,7 +12,7 @@ import (
 	"gno.land/p/nt/uassert/v0"
 )
 
-var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern")
+var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2")
 
 // withCoins makes the next call carry amount ugnot. IssueCoins plays the part
 // of the bank transfer a real MsgCall makes. The caller must be set with
@@ -40,16 +40,16 @@ func TestWalletFlow(cur realm, t *testing.T) {
 	// Alice claims (0,0) at 5 GNOT: 1 GNOT fee + 0.1 GNOT deposit.
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 0, 0, 5_000_000)
-	owner, price := PlotOwner(0, 0)
+	Buy(cross(cur), 1, 0, 0, 5_000_000)
+	owner, price := PlotOwner(1, 0, 0)
 	uassert.Equal(t, a, owner)
 	uassert.Equal(t, int64(5_000_000), price)
 
 	// Bob buys at alice's price and reprices to 8 GNOT.
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(5_200_000)
-	Buy(cross(cur), 0, 0, 8_000_000)
-	owner, price = PlotOwner(0, 0)
+	Buy(cross(cur), 1, 0, 0, 8_000_000)
+	owner, price = PlotOwner(1, 0, 0)
 	uassert.Equal(t, b, owner)
 	uassert.Equal(t, int64(8_000_000), price)
 
@@ -69,20 +69,20 @@ func TestWalletFlow(cur realm, t *testing.T) {
 	// Bob decorates, tops up, withdraws and abandons.
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(0)
-	Decorate(cross(cur), 0, 0, "🐉", "Dragon Den")
-	uassert.Equal(t, "Dragon Den", plots[0].Label)
+	Decorate(cross(cur), 1, 0, 0, "🐉", "Dragon Den")
+	uassert.Equal(t, "Dragon Den", wd.plots[0].Label)
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(300_000)
-	TopUp(cross(cur), 0, 0)
+	TopUp(cross(cur), 1, 0, 0)
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(0)
-	Withdraw(cross(cur), 0, 0, 100_000)
+	Withdraw(cross(cur), 1, 0, 0, 100_000)
 	uassert.Equal(t, int64(100_000), ugnotOf(b))
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(0)
-	Abandon(cross(cur), 0, 0)
+	Abandon(cross(cur), 1, 0, 0)
 	uassert.Equal(t, int64(500_000), ugnotOf(b))
-	owner, _ = PlotOwner(0, 0)
+	owner, _ = PlotOwner(1, 0, 0)
 	uassert.Equal(t, address(""), owner)
 	uassert.Equal(t, int64(0), ugnotOf(deedsAddr)-realmStart)
 }
@@ -95,36 +95,36 @@ func TestWalletErrors(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(500_000)
 	uassert.AbortsWithMessage(t, cur, "send at least 1.1 GNOT (cost 1 GNOT + deposit 0.1 GNOT)", func() {
-		Buy(cross(cur), 0, 0, 5_000_000)
+		Buy(cross(cur), 1, 0, 0, 5_000_000)
 	})
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 0, 0, 5_000_000)
+	Buy(cross(cur), 1, 0, 0, 5_000_000)
 
 	testing.SetRealm(testing.NewUserRealm(b))
 	withCoins(0)
 	uassert.AbortsWithMessage(t, cur, "you do not own this plot", func() {
-		SetPrice(cross(cur), 0, 0, 9_000_000)
+		SetPrice(cross(cur), 1, 0, 0, 9_000_000)
 	})
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(10)
 	uassert.AbortsWithMessage(t, cur, "this action takes no coins; do not send any", func() {
-		SetPrice(cross(cur), 0, 0, 9_000_000)
+		SetPrice(cross(cur), 1, 0, 0, 9_000_000)
 	})
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	testing.SetOriginSend(chain.Coins{{Denom: "foo", Amount: 5}})
 	uassert.AbortsWithMessage(t, cur, "only ugnot is accepted", func() {
-		TopUp(cross(cur), 0, 0)
+		TopUp(cross(cur), 1, 0, 0)
 	})
 
 	// A call coming from another realm instead of a wallet is refused.
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/someone/proxy"))
 	testing.SetOriginSend(chain.Coins{})
 	uassert.AbortsWithMessage(t, cur, "Tavern Deeds only accepts direct calls from a user wallet", func() {
-		Poke(cross(cur))
+		Poke(cross(cur), 1)
 	})
 }
 
@@ -133,20 +133,20 @@ func TestWalletTend(cur realm, t *testing.T) {
 	a := testutils.TestAddress("tend-alice")
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(1_100_000)
-	Buy(cross(cur), 4, 4, 5_000_000)
+	Buy(cross(cur), 1, 4, 4, 5_000_000)
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(0)
-	Tend(cross(cur), 4, 4)
+	Tend(cross(cur), 1, 4, 4)
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(0)
-	Tend(cross(cur), 4, 4)
-	uassert.Equal(t, 2, plots[4*Size+4].Tends)
-	uassert.Equal(t, 3, txCount)
+	Tend(cross(cur), 1, 4, 4)
+	uassert.Equal(t, 2, wd.plots[4*Size+4].Tends)
+	uassert.Equal(t, 3, wd.txCount)
 
 	testing.SetRealm(testing.NewUserRealm(a))
 	withCoins(5)
 	uassert.AbortsWithMessage(t, cur, "this action takes no coins; do not send any", func() {
-		Tend(cross(cur), 4, 4)
+		Tend(cross(cur), 1, 4, 4)
 	})
 }
