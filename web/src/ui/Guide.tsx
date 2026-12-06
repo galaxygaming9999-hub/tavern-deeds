@@ -26,9 +26,16 @@ const STEPS: Step[] = [
           Each world is its own village and seats <b>50 lot holders</b>. When every world is full, the next newcomer opens a new one, and you start in a world with room.
           Visit any world with the arrows at the top.
         </p>
-        <p>
-          Everything you do here is a <b>real transaction</b> on the Gno.land testnet. You'll watch each one land, block by block.
-        </p>
+        {config.demo ? (
+          <p>
+            This is the <b>demo</b>: a simulated chain in your browser with pretend GNOT, playing by the realm's rules. In the real game
+            every move is a <b>real transaction</b> on the Gno.land testnet.
+          </p>
+        ) : (
+          <p>
+            Everything you do here is a <b>real transaction</b> on the Gno.land testnet. You'll watch each one land, block by block.
+          </p>
+        )}
       </>
     ),
   },

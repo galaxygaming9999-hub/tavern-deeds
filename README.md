@@ -10,8 +10,8 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 > Built for the Gnome Tavern hackathon. Runs on the Gno.land testnet with test GNOT. It is a game, not an investment.
 
-- **Play:** https://galaxygaming9999-hub.github.io/tavern-deeds/
-- **Try it with no wallet:** https://galaxygaming9999-hub.github.io/tavern-deeds/?demo (a simulated chain in your browser, with pretend GNOT)
+- **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
+- **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 (Onyx testnet, deployed at block 1,669,586, tx `cZJyO4vo+3sklKRCe6L6gWMbsw/JPORSIO7z1SAbjmM=`)
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0 (deployed at block 1,670,496)
 - **Demo video:** coming soon
