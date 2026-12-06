@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
+import { Game, type Focus } from '@/game/engine'
+import { useChain } from '@/lib/useChain'
+import { ActionBar } from '@/ui/ActionBar'
+import { ChainTicker, MapControls, WalletChip } from '@/ui/Hud'
+import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act } from '@/ui/Panels'
+import { ChipLayer, TxFeed, type Chip } from '@/ui/TxFeed'
+import { WalletDialog } from '@/ui/WalletDialog'
+import { Guide } from '@/ui/Guide'
+import { reducedMotion } from '@/lib/motion'
+
+const GUIDE_SEEN = 'tavern-deeds:guide-seen'
+const MAX_IN_FLIGHT = 24
+
+export default function App() {
+  const { session, activateKey, onTx, setEngine } = useChain()
+  const { board, player, balance, address, engine, txs, ticker } = session
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const tickerRef = useRef<HTMLDivElement>(null)
+  const gameRef = useRef<Game | null>(null)
+  const [focus, setFocus] = useState<Focus>(null)
+  const [panel, setPanel] = useState<Focus>(null)
+  const [walletOpen, setWalletOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(() => !localStorage.getItem(GUIDE_SEEN))
+  const [chips, setChips] = useState<Chip[]>([])
+
+  const act: Act = useCallback(
+    (method, args, opts) => {
+      if (!engine) {
+        setWalletOpen(true)
+        toast('Make a game wallet first. It takes one click.')
+        return
+      }
+      const inFlight = txs.filter((t) => t.status === 'pending' || t.status === 'signing').length
+      if (inFlight >= MAX_IN_FLIGHT) {
+        toast('Easy there: two dozen moves are still waiting for a block.')
+        return
+      }
+      engine.call(method, args, opts)
+    },
+    [engine, txs],
+  )
+
+  // keep the latest handlers reachable from the game loop
+  const handlers = useRef({ act, board, address })
+  handlers.current = { act, board, address }
+
+  useEffect(() => {
+    const c = canvasRef.current
+    if (!c) return
+    const g = new Game(c)
+    gameRef.current = g
+    if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = g
+    const fit = () => g.resize(c.parentElement!.clientWidth, c.parentElement!.clientHeight)
+    fit()
+    g.start()
+    g.onFocus = (f) => setFocus(f)
+    g.onInteract = (f) => setPanel(f)
+    g.onTend = (x, y) => handlers.current.act('Tend', [String(x), String(y)], { label: `Tend lot (${x}, ${y})`, plot: { x, y } })
+
+    const typing = () => {
+      const el = document.activeElement
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || !!document.querySelector('[role="dialog"]')
+    }
+    const kd = (e: KeyboardEvent) => {
+      if (typing() || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat && e.key === ' ') return
+      if (g.keyDown(e)) e.preventDefault()
+    }
+    const ku = (e: KeyboardEvent) => g.keyUp(e)
+    const blur = () => g.clearKeys()
+    const pt = (e: PointerEvent) => {
+      const r = c.getBoundingClientRect()
+      return [e.clientX - r.left, e.clientY - r.top] as const
+    }
+    const pd = (e: PointerEvent) => {
+      c.setPointerCapture(e.pointerId)
+      g.pointerDown(...pt(e))
+    }
+    const pm = (e: PointerEvent) => g.pointerMove(...pt(e))
+    const pu = (e: PointerEvent) => g.pointerUp(...pt(e))
+    const wh = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = c.getBoundingClientRect()
+      g.wheel(e.deltaY, e.clientX - r.left, e.clientY - r.top)
+    }
+    window.addEventListener('keydown', kd)
+    window.addEventListener('keyup', ku)
+    window.addEventListener('blur', blur)
+    window.addEventListener('resize', fit)
+    c.addEventListener('pointerdown', pd)
+    c.addEventListener('pointermove', pm)
+    c.addEventListener('pointerup', pu)
+    c.addEventListener('wheel', wh, { passive: false })
+    return () => {
+      g.stop()
+      window.removeEventListener('keydown', kd)
+      window.removeEventListener('keyup', ku)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('resize', fit)
+      c.removeEventListener('pointerdown', pd)
+      c.removeEventListener('pointermove', pm)
+      c.removeEventListener('pointerup', pu)
+      c.removeEventListener('wheel', wh)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (board) gameRef.current?.setBoard(board)
+  }, [board])
+  useEffect(() => {
+    if (gameRef.current) gameRef.current.me = address
+  }, [address])
+
+  // transaction side effects: flying chips, bursts on the lot, failure toasts
+  useEffect(
+    () =>
+      onTx((tx) => {
+        const g = gameRef.current
+        if (tx.status === 'pending' && tx.plot && g && tickerRef.current && !reducedMotion()) {
+          const from = g.plotToClient(tx.plot.x, tx.plot.y)
+          // land on the pip row, where this move's pip waits for its block
+          const pips = tickerRef.current.querySelector('[data-pips]') ?? tickerRef.current
+          const r = pips.getBoundingClientRect()
+          const chip: Chip = { id: tx.id, from, to: { x: Math.min(r.right - 50, r.left + 14 * 14), y: r.top + r.height / 2 }, go: false }
+          setChips((cs) => [...cs.slice(-20), chip])
+          requestAnimationFrame(() => requestAnimationFrame(() => setChips((cs) => cs.map((c) => (c.id === tx.id ? { ...c, go: true } : c)))))
+          setTimeout(() => setChips((cs) => cs.filter((c) => c.id !== tx.id)), 680)
+        }
+        if ((tx.status === 'confirmed' || tx.status === 'failed') && tx.plot && g) g.confirmBurst(tx.plot.x, tx.plot.y, tx.status === 'confirmed')
+        if (tx.status === 'failed') toast.error(`${tx.label}: ${tx.error ?? 'failed'}`)
+        if (tx.status === 'confirmed' && tx.method !== 'Tend') toast.success(`${tx.label} confirmed in block #${tx.height}`)
+      }),
+    [onTx],
+  )
+
+  const closePanel = useCallback(() => setPanel(null), [])
+  const openWallet = useCallback(() => setWalletOpen(true), [])
+
+  return (
+    <main className="relative h-dvh w-full overflow-hidden select-none">
+      <canvas ref={canvasRef} className="block touch-none" aria-label="The Tavern Deeds village. Walk with WASD or arrow keys, or click a lot." />
+      <h1 className="sr-only">Tavern Deeds</h1>
+
+      {/* top bar */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-3">
+          <div className="board-panel pointer-events-auto hidden rounded-md px-3 py-2 sm:block">
+            <div className="pixel text-[19px] leading-none text-amber">Tavern Deeds</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">a Harberger village on Gno.land</div>
+          </div>
+          <WalletChip address={address} balance={balance} onClick={openWallet} />
+        </div>
+        <div>
+          <ChainTicker ref={tickerRef} ticker={ticker} txs={txs} villageTx={board?.txCount ?? 0} />
+        </div>
+      </div>
+
+      {/* left: map controls */}
+      <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
+        <MapControls onZoom={(f) => gameRef.current?.zoomBy(f)} onCenter={() => gameRef.current?.recenter()} onGuide={() => setGuideOpen(true)} />
+      </div>
+
+      {/* right: panel */}
+      <div className="pointer-events-none absolute top-[10.75rem] right-3 sm:top-[6.25rem]">
+        {panel && board && panel.kind === 'plot' && (
+          <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} />
+        )}
+        {panel && board && panel.kind === 'tavern' && <TavernPanel board={board} player={player} me={address} act={act} onClose={closePanel} onNeedWallet={openWallet} />}
+        {panel && board && panel.kind === 'board' && <BoardPanel board={board} onClose={closePanel} onGuide={() => setGuideOpen(true)} />}
+        {panel && board && panel.kind === 'pool' && <PoolPanel board={board} onClose={closePanel} />}
+      </div>
+
+      {/* bottom: action bar and transaction feed */}
+      <div className={`pointer-events-none absolute inset-x-3 bottom-3 items-end justify-center gap-3 ${panel ? 'hidden sm:flex' : 'flex'}`}>
+        <ActionBar
+          focus={focus}
+          board={board}
+          me={address}
+          player={player}
+          onInteract={() => focus && setPanel(focus)}
+          onTend={() => gameRef.current?.tendHere()}
+          onWallet={openWallet}
+          onFindLot={() => gameRef.current?.goToNearestEmpty()}
+        />
+      </div>
+      <div className="pointer-events-none absolute right-3 bottom-24 hidden lg:block">{!panel && <TxFeed txs={txs} />}</div>
+
+      {!board && (
+        <div className="board-panel absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md px-5 py-4 text-center">
+          <div className="pixel text-amber">{session.error ? 'Cannot reach the chain' : 'Lighting the lanterns…'}</div>
+          {session.error && <div className="mt-1 max-w-xs text-xs text-muted-foreground">{session.error}</div>}
+        </div>
+      )}
+
+      <ChipLayer chips={chips} />
+      <WalletDialog
+        open={walletOpen}
+        onOpenChange={setWalletOpen}
+        address={address}
+        balance={balance}
+        engine={engine}
+        activateKey={activateKey}
+        onForget={() => setEngine(null)}
+      />
+      <Guide
+        open={guideOpen}
+        onOpenChange={(o) => {
+          setGuideOpen(o)
+          if (!o) localStorage.setItem(GUIDE_SEEN, '1')
+        }}
+        hasWallet={!!address}
+        onFinish={() => {
+          localStorage.setItem(GUIDE_SEEN, '1')
+          setGuideOpen(false)
+          if (!address) setWalletOpen(true)
+        }}
+      />
+      <Toaster position="top-center" />
+    </main>
+  )
+}

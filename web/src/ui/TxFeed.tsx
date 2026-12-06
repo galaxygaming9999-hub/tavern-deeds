@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react'
+import { Check, ExternalLink, Loader2, X } from 'lucide-react'
+import type { TrackedTx } from '@/lib/wallet'
+import { config } from '@/lib/config'
+import { cn } from '@/lib/utils'
+
+function secs(t: TrackedTx) {
+  return ((t.doneAt ?? Date.now()) - t.sentAt) / 1000
+}
+
+/** Your recent transactions, newest first, with their status and confirm time. */
+export function TxFeed({ txs }: { txs: TrackedTx[] }) {
+  const [, force] = useState(0)
+  const live = txs.some((t) => t.status === 'pending' || t.status === 'signing')
+  useEffect(() => {
+    if (!live) return
+    const id = setInterval(() => force((n) => n + 1), 200)
+    return () => clearInterval(id)
+  }, [live])
+  const shown = txs.slice(0, 6)
+  if (shown.length === 0) return null
+  return (
+    <ol className="pointer-events-auto flex w-[300px] flex-col gap-1.5" aria-label="Your transactions" aria-live="polite">
+      {shown.map((t) => (
+        <li
+          key={t.id}
+          className={cn(
+            'board-panel flex items-center gap-2.5 rounded-md px-3 py-2 text-[12.5px]',
+            t.status === 'failed' && 'border-[#8a3a30]',
+          )}
+        >
+          <span
+            className={cn(
+              'grid size-6 shrink-0 place-items-center rounded-[3px]',
+              t.status === 'confirmed' && 'bg-moss/20 text-moss',
+              t.status === 'failed' && 'bg-destructive/20 text-destructive',
+              (t.status === 'pending' || t.status === 'signing') && 'bg-amber/15 text-amber',
+            )}
+          >
+            {t.status === 'confirmed' ? (
+              <Check className="size-3.5" />
+            ) : t.status === 'failed' ? (
+              <X className="size-3.5" />
+            ) : (
+              <Loader2 className="size-3.5 animate-spin" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-foreground">{t.label}</span>
+            <span className={cn('block truncate', t.status === 'failed' ? 'text-[#ff9a8f]' : 'text-muted-foreground')}>
+              {t.status === 'signing' && 'Signing…'}
+              {t.status === 'pending' && `Waiting for a block · ${secs(t).toFixed(1)}s`}
+              {t.status === 'confirmed' &&
+                `Block #${t.height?.toLocaleString()} · ${secs(t).toFixed(1)}s${t.gasUsed ? ` · ${(t.gasUsed / 1e6).toFixed(2)}M gas` : ''}`}
+              {t.status === 'failed' && (t.error ?? 'Failed')}
+            </span>
+          </span>
+          {t.hash && (
+            <a
+              href={`${config.explorer}/transactions/details?txhash=${encodeURIComponent(t.hash)}&chainId=${config.chainId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 text-muted-foreground transition hover:text-amber"
+              aria-label="Open in the explorer"
+            >
+              <ExternalLink className="size-3.5" />
+            </a>
+          )}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+type Chip = { id: number; from: { x: number; y: number }; to: { x: number; y: number }; go: boolean }
+
+/** A voxel coin flies from the lot to the ticker's pip row each time a move is broadcast. */
+export function ChipLayer({ chips }: { chips: Chip[] }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {chips.map((c) => (
+        <span
+          key={c.id}
+          className="tx-coin absolute"
+          style={{
+            left: -9,
+            top: -9,
+            transform: `translate(${(c.go ? c.to : c.from).x}px, ${(c.go ? c.to : c.from).y}px)`,
+            transition: 'transform 650ms cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+export type { Chip }

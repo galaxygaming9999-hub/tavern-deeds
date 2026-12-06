@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { blockInfo, latestHeight, readBalance, readPlayer, readState, type BoardState, type PlayerState } from './chain'
+import { loadWallet, saveKey, storedKey, TxEngine, type TrackedTx } from './wallet'
+
+export type Ticker = {
+  height: number
+  blockMs: number | null // time between the last two blocks
+  txsInBlock: number // all transactions in the newest block, anyone's
+  recentTxs: number // transactions in the last 20 blocks
+  online: boolean
+}
+
+export type Session = {
+  board: BoardState | null
+  player: PlayerState | null
+  balance: number | null
+  address: string | null
+  engine: TxEngine | null
+  txs: TrackedTx[]
+  ticker: Ticker
+  error: string | null
+}
+
+const MAX_TXS = 40
+
+/** Everything the game reads from the chain, polled, plus the game wallet. */
+export function useChain() {
+  const [board, setBoard] = useState<BoardState | null>(null)
+  const [player, setPlayer] = useState<PlayerState | null>(null)
+  const [balance, setBalance] = useState<number | null>(null)
+  const [engine, setEngine] = useState<TxEngine | null>(null)
+  const [txs, setTxs] = useState<TrackedTx[]>([])
+  const [ticker, setTicker] = useState<Ticker>({ height: 0, blockMs: null, txsInBlock: 0, recentTxs: 0, online: true })
+  const [error, setError] = useState<string | null>(null)
+  const txsRef = useRef<TrackedTx[]>([])
+  const listeners = useRef(new Set<(tx: TrackedTx) => void>())
+  const address = engine?.address ?? null
+
+  const refreshBoard = useCallback(async () => {
+    try {
+      setBoard(await readState())
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }, [])
+
+  const refreshMe = useCallback(async () => {
+    if (!address) return
+    try {
+      const [pl, bal] = await Promise.all([readPlayer(address), readBalance(address)])
+      setPlayer(pl)
+      setBalance(bal)
+    } catch {
+      /* keep the last values */
+    }
+  }, [address])
+
+  const upsert = useCallback((tx: TrackedTx) => {
+    const list = txsRef.current
+    const i = list.findIndex((t) => t.id === tx.id)
+    const next = i >= 0 ? list.map((t) => (t.id === tx.id ? { ...t, ...tx } : t)) : [{ ...tx }, ...list].slice(0, MAX_TXS)
+    txsRef.current = next
+    setTxs(next)
+    for (const l of listeners.current) l(tx)
+  }, [])
+
+  const activateKey = useCallback(
+    async (keyHex: string) => {
+      const w = await loadWallet(keyHex)
+      const addr = await w.getAddress()
+      saveKey(keyHex)
+      const eng = new TxEngine(w, addr)
+      eng.onChange = upsert
+      txsRef.current = []
+      setTxs([])
+      setEngine(eng)
+      return addr
+    },
+    [upsert],
+  )
+
+  // restore a saved game wallet
+  useEffect(() => {
+    const k = storedKey()
+    if (k) activateKey(k).catch((e) => setError(String(e)))
+  }, [activateKey])
+
+  // board every 3s; me every 4s
+  useEffect(() => {
+    refreshBoard()
+    const id = setInterval(refreshBoard, 3000)
+    return () => clearInterval(id)
+  }, [refreshBoard])
+  useEffect(() => {
+    refreshMe()
+    const id = setInterval(refreshMe, 4000)
+    return () => clearInterval(id)
+  }, [refreshMe])
+
+  // watch blocks: confirm our transactions and feed the ticker
+  useEffect(() => {
+    let seen = 0
+    let lastTime = 0
+    const window20: number[] = []
+    let stopped = false
+    const tick = async () => {
+      try {
+        const h = await latestHeight()
+        if (seen === 0) seen = h - 1
+        // catch up block by block (never skip one: it may hold our tx), at most 30 per tick
+        const last = Math.min(h, seen + 30)
+        for (let n = seen + 1; n <= last; n++) {
+          const info = await blockInfo(n)
+          window20.push(info.txHashes.length)
+          if (window20.length > 20) window20.shift()
+          const blockMs = lastTime ? info.time - lastTime : null
+          lastTime = info.time
+          setTicker({ height: n, blockMs, txsInBlock: info.txHashes.length, recentTxs: window20.reduce((a, b) => a + b, 0), online: true })
+          let ours = false
+          info.txHashes.forEach((hash, i) => {
+            const tx = txsRef.current.find((t) => t.hash === hash && t.status === 'pending')
+            if (!tx) return
+            ours = true
+            const r = info.results[i]
+            if (r?.gasUsed) engine?.learn(tx.method, r.gasUsed)
+            if (r?.error) engine?.learnFromError(tx.method, r.error)
+            upsert({
+              ...tx,
+              status: r?.error ? 'failed' : 'confirmed',
+              error: r?.error ?? undefined,
+              height: n,
+              gasUsed: r?.gasUsed,
+              doneAt: Date.now(),
+            })
+          })
+          if (ours) {
+            refreshBoard()
+            refreshMe()
+          }
+          seen = n
+        }
+        // give up on transactions the chain never included
+        const now = Date.now()
+        for (const t of txsRef.current)
+          if (t.status === 'pending' && now - t.sentAt > 60_000) {
+            engine?.resync()
+            upsert({ ...t, status: 'failed', error: 'Not included after a minute; it was probably dropped.', doneAt: now })
+          }
+      } catch {
+        setTicker((tk) => ({ ...tk, online: false }))
+      }
+      if (!stopped) timer = setTimeout(tick, 1100)
+    }
+    let timer = setTimeout(tick, 300)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [engine, refreshBoard, refreshMe, upsert])
+
+  const onTx = useCallback((fn: (tx: TrackedTx) => void) => {
+    listeners.current.add(fn)
+    return () => {
+      listeners.current.delete(fn)
+    }
+  }, [])
+
+  const session: Session = { board, player, balance, address, engine, txs, ticker, error }
+  return { session, activateKey, refreshBoard, refreshMe, onTx, setEngine }
+}

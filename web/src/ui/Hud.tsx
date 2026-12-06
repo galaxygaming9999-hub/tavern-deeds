@@ -1,0 +1,134 @@
+import { forwardRef } from 'react'
+import { BookOpen, LocateFixed, Minus, Plus, Wallet } from 'lucide-react'
+import type { Ticker } from '@/lib/useChain'
+import type { TrackedTx } from '@/lib/wallet'
+import { fmtGnot, HATS, hatIndex, shortAddr } from '@/lib/econ'
+import { cn } from '@/lib/utils'
+
+export function HatSwatch({ addr, className }: { addr: string | null; className?: string }) {
+  const c = addr ? HATS[hatIndex(addr)] : '#6b5a48'
+  // a tiny stepped hat, the same silhouette as the gnomes
+  return (
+    <svg viewBox="0 0 12 14" className={cn('size-5 shrink-0', className)} aria-hidden="true" shapeRendering="crispEdges">
+      <rect x="5" y="0" width="2" height="3" fill={c} />
+      <rect x="4" y="3" width="4" height="3" fill={c} />
+      <rect x="3" y="6" width="6" height="3" fill={c} />
+      <rect x="1" y="9" width="10" height="2" fill={c} />
+      <rect x="3" y="11" width="6" height="3" fill="#f4f1ea" />
+    </svg>
+  )
+}
+
+export function WalletChip({
+  address,
+  balance,
+  onClick,
+}: {
+  address: string | null
+  balance: number | null
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="board-panel pointer-events-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-left transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber"
+    >
+      {address ? <HatSwatch addr={address} /> : <Wallet className="size-5 text-amber" />}
+      <span className="flex flex-col leading-tight">
+        <span className="text-[13px] font-extrabold text-amber">{address ? 'Game wallet' : 'Make a game wallet'}</span>
+        <span className="tabular text-xs text-muted-foreground">
+          {address ? `${shortAddr(address)} · ${balance === null ? '…' : fmtGnot(balance)}` : 'No pop-ups, every tap on-chain'}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function Stat({ label, value, hot, wide }: { label: string; value: string; hot?: boolean; wide?: boolean }) {
+  // `wide` stats only show on larger screens; phones keep block, yours and confirm time
+  return (
+    <div className={cn('flex-col items-end leading-tight', wide ? 'hidden md:flex' : 'flex')}>
+      <span className={cn('tabular text-[16px] font-extrabold', hot ? 'text-gold' : 'text-foreground')}>{value}</span>
+      <span className="text-[10.5px] text-muted-foreground">{label}</span>
+    </div>
+  )
+}
+
+/**
+ * Where transaction coins land: one pip per recent move, newest on the right.
+ * Amber while waiting for a block, moss once confirmed, red if it failed.
+ */
+function Pips({ txs }: { txs: TrackedTx[] }) {
+  const recent = txs.slice(0, 14).reverse()
+  const last = txs.find((t) => t.status === 'confirmed' || t.status === 'failed')
+  return (
+    <div className="flex h-3.5 items-center gap-1" data-pips aria-hidden="true">
+      {recent.map((t) => (
+        <span
+          key={t.id}
+          className={cn(
+            'tx-pip shrink-0',
+            t.status === 'confirmed' && 'bg-moss',
+            t.status === 'failed' && 'bg-destructive',
+            (t.status === 'pending' || t.status === 'signing') && 'bg-amber',
+          )}
+        />
+      ))}
+      {recent.length === 0 && <span className="text-[10.5px] text-muted-foreground">your moves land here</span>}
+      {last && (
+        <span className={cn('tabular ml-auto pl-2 text-[11px] font-extrabold', last.status === 'confirmed' ? 'text-moss' : 'text-destructive')}>
+          {last.status === 'confirmed' && last.doneAt ? `+${((last.doneAt - last.sentAt) / 1000).toFixed(1)}s` : 'failed'}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Live chain numbers: the benchmark side of the game. */
+export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: TrackedTx[]; villageTx: number }>(
+  function ChainTicker({ ticker, txs, villageTx }, ref) {
+    const done = txs.filter((t) => t.status === 'confirmed' && t.doneAt)
+    const avg = done.length ? done.reduce((a, t) => a + (t.doneAt! - t.sentAt), 0) / done.length / 1000 : null
+    const pending = txs.filter((t) => t.status === 'pending' || t.status === 'signing').length
+    return (
+      <div ref={ref} className="board-panel pointer-events-auto flex flex-col gap-1.5 px-3 py-2 md:px-3.5">
+        <div className="flex items-center gap-3 md:gap-4">
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn('size-2 rounded-[1px]', ticker.online ? 'bg-moss shadow-[0_0_6px_#7fd36a]' : 'bg-destructive')}
+              aria-label={ticker.online ? 'Chain online' : 'Chain unreachable'}
+            />
+            <Stat label="block" value={ticker.height ? '#' + ticker.height.toLocaleString() : '…'} />
+          </span>
+          <Stat wide label="block time" value={ticker.blockMs ? (ticker.blockMs / 1000).toFixed(1) + 's' : '…'} />
+          <Stat wide label="chain tx / 20 blocks" value={String(ticker.recentTxs)} />
+          <Stat wide label="village tx" value={villageTx.toLocaleString()} />
+          <Stat label={pending ? `yours · ${pending} in flight` : 'yours confirmed'} value={String(done.length)} hot={pending > 0} />
+          <Stat label="avg confirm" value={avg === null ? '–' : avg.toFixed(1) + 's'} />
+        </div>
+        <Pips txs={txs} />
+      </div>
+    )
+  },
+)
+
+export function MapControls({ onZoom, onCenter, onGuide }: { onZoom: (f: number) => void; onCenter: () => void; onGuide: () => void }) {
+  const b =
+    'board-panel pointer-events-auto grid size-10 place-items-center rounded-md text-amber transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber'
+  return (
+    <div className="flex flex-col gap-2">
+      <button className={b} onClick={() => onZoom(1.2)} aria-label="Zoom in">
+        <Plus className="size-4" />
+      </button>
+      <button className={b} onClick={() => onZoom(1 / 1.2)} aria-label="Zoom out">
+        <Minus className="size-4" />
+      </button>
+      <button className={b} onClick={onCenter} aria-label="Centre on my gnome">
+        <LocateFixed className="size-4" />
+      </button>
+      <button className={b} onClick={onGuide} aria-label="Open the guide">
+        <BookOpen className="size-4" />
+      </button>
+    </div>
+  )
+}

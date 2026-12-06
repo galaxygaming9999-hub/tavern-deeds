@@ -1,0 +1,242 @@
+import { GnoWallet, MsgCall, MsgSend, decodeTxMessages } from '@gnolang/gno-js-client'
+import { TransactionEndpoint, type Tx } from '@gnolang/tm2-js-client'
+import { provider, readLog } from './chain'
+import { config } from './config'
+
+// The game wallet is a key kept in this browser's storage. It signs every
+// action directly, so there is no wallet pop-up per tap. Every action is
+// still an ordinary on-chain transaction from this address.
+
+const KEY_STORAGE = 'tavern-deeds:game-key:' + config.chainId
+
+export type TxStatus = 'signing' | 'pending' | 'confirmed' | 'failed'
+
+export type TrackedTx = {
+  id: number
+  label: string // what the player did, e.g. "Tend (4, 7)"
+  method: string
+  hash?: string
+  status: TxStatus
+  sentAt: number // ms
+  doneAt?: number
+  height?: number
+  gasUsed?: number
+  error?: string
+  plot?: { x: number; y: number }
+}
+
+function toHex(b: Uint8Array): string {
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+function fromHex(h: string): Uint8Array {
+  const out = new Uint8Array(h.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
+export function storedKey(): string | null {
+  return localStorage.getItem(KEY_STORAGE)
+}
+
+export function newKeyHex(): string {
+  const k = new Uint8Array(32)
+  crypto.getRandomValues(k)
+  return toHex(k)
+}
+
+export function isValidKeyHex(h: string): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(h.trim())
+}
+
+export async function loadWallet(keyHex: string): Promise<GnoWallet> {
+  const w = await GnoWallet.fromPrivateKey(fromHex(keyHex.trim()))
+  w.connect(await provider())
+  return w
+}
+
+export function saveKey(keyHex: string) {
+  localStorage.setItem(KEY_STORAGE, keyHex.trim().toLowerCase())
+}
+
+export function forgetKey() {
+  localStorage.removeItem(KEY_STORAGE)
+}
+
+// Starting gas budgets per action. Measured on a local chain, then given
+// headroom. The engine raises a budget whenever the chain reports more gas
+// used than this, so taps never need a simulation round-trip.
+// Tend is the fast tap, so it never waits for a simulation: about 6M on a
+// local chain (most of it is loading the realm), budgeted at 8.5M.
+// Other actions are simulated first, which also turns a doomed move (lot
+// already taken, deposit too small) into a clear message with no fee spent;
+// these figures are only the fallback if simulation is unavailable.
+const GAS: Record<string, number> = {
+  Tend: 8_500_000,
+  Buy: 30_000_000,
+  SetPrice: 20_000_000,
+  TopUp: 20_000_000,
+  Withdraw: 20_000_000,
+  Abandon: 20_000_000,
+  Decorate: 20_000_000,
+  Claim: 30_000_000,
+  Poke: 30_000_000,
+  send: 200_000,
+}
+const NO_SIMULATE = new Set(['Tend', 'send'])
+const SIM_GAS = 100_000_000
+const HEADROOM = 1.4
+
+/** Gas the chain says a transaction needed, from an out-of-gas error. */
+function gasFromError(raw: string): number | null {
+  const m = /gas used \((\d+)\) exceeds/i.exec(raw) ?? /out of gas.*?(\d{5,})/i.exec(raw)
+  return m ? Number(m[1]) : null
+}
+
+function fee(gas: number) {
+  const ugnot = Math.ceil(gas / config.gasPriceDenominator)
+  return { gas_wanted: BigInt(gas), gas_fee: `${ugnot}ugnot` }
+}
+
+// Storage deposit cap per call (100 ugnot per byte on Onyx). Generous enough
+// for a new plot record; unused deposit is not taken.
+const MAX_DEPOSIT = '2000000ugnot'
+
+export class TxEngine {
+  private seq: bigint | null = null
+  private accNum: bigint | null = null
+  private chain: Promise<unknown> = Promise.resolve()
+  private nextId = 1
+  readonly wallet: GnoWallet
+  readonly address: string
+  onChange: (tx: TrackedTx) => void = () => {}
+
+  constructor(wallet: GnoWallet, address: string) {
+    this.wallet = wallet
+    this.address = address
+  }
+
+  private async syncAccount() {
+    const p = await provider()
+    const acc = await p.getAccount(this.address)
+    this.accNum = BigInt(acc.BaseAccount.account_number)
+    this.seq = BigInt(acc.BaseAccount.sequence)
+  }
+
+  private gas: Record<string, number> = { ...GAS }
+
+  /** Raise an action's budget after seeing what it really used. */
+  learn(method: string, used: number) {
+    const want = Math.ceil(used * HEADROOM)
+    if (want > (this.gas[method] ?? 0)) this.gas[method] = want
+  }
+
+  learnFromError(method: string, raw: string): boolean {
+    const used = gasFromError(raw)
+    if (!used) return false
+    this.gas[method] = Math.max(this.gas[method] ?? 0, Math.ceil(used * 1.6))
+    return true
+  }
+
+  /** Forget the cached sequence, e.g. after a rejected transaction. */
+  resync() {
+    this.seq = null
+  }
+
+  call(
+    method: string,
+    args: string[],
+    opts: { label: string; send?: number; plot?: { x: number; y: number } },
+  ): TrackedTx {
+    const msg = MsgCall.encode({
+      caller: this.address,
+      send: opts.send ? `${opts.send}ugnot` : '',
+      max_deposit: MAX_DEPOSIT,
+      pkg_path: config.realm,
+      func: method,
+      args,
+    }).finish()
+    return this.submit(method, opts.label, '/vm.m_call', msg, opts.plot)
+  }
+
+  send(to: string, ugnot: number, label: string): TrackedTx {
+    const msg = MsgSend.encode({
+      from_address: this.address,
+      to_address: to,
+      amount: `${ugnot}ugnot`,
+    }).finish()
+    return this.submit('send', label, '/bank.MsgSend', msg)
+  }
+
+  private submit(
+    method: string,
+    label: string,
+    typeUrl: string,
+    value: Uint8Array,
+    plot?: { x: number; y: number },
+  ): TrackedTx {
+    const tx: TrackedTx = { id: this.nextId++, label, method, status: 'signing', sentAt: Date.now(), plot }
+    this.onChange(tx)
+    // Sign one at a time so each transaction gets the next sequence number;
+    // broadcasting does not wait for blocks, so taps stay fast.
+    const sign = (gas: number) => {
+      const raw: Tx = {
+        messages: [{ type_url: typeUrl, value }],
+        fee: fee(gas),
+        memo: 'tavern-deeds',
+        signatures: [],
+      }
+      return this.wallet.signTransaction(raw, decodeTxMessages, {
+        accountNumber: this.accNum!.toString(),
+        sequence: this.seq!.toString(),
+      })
+    }
+    const attempt = async () => {
+      if (this.seq === null || this.accNum === null) await this.syncAccount()
+      let gas = this.gas[method] ?? 20_000_000
+      if (!NO_SIMULATE.has(method)) {
+        let used: number | null = null
+        try {
+          used = Number(await this.wallet.estimateGas(await sign(SIM_GAS)))
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e)
+          // the realm refused the move: report it, spend nothing
+          if (!/sequence|signature|unauthorized/i.test(msg)) throw e
+        }
+        if (used && used > 0) gas = Math.ceil(used * 1.3) + 200_000
+      }
+      const signed = await sign(gas)
+      const res = await this.wallet.sendTransaction(signed, TransactionEndpoint.BROADCAST_TX_SYNC)
+      this.seq = this.seq! + 1n
+      tx.hash = res.hash.toUpperCase()
+      tx.status = 'pending'
+      tx.sentAt = Date.now()
+    }
+    this.chain = this.chain.then(async () => {
+      try {
+        try {
+          await attempt()
+        } catch (e) {
+          // ran out of gas before reaching the mempool: raise the budget, retry once
+          if (!this.learnFromError(method, e instanceof Error ? e.message : String(e))) throw e
+          await attempt()
+        }
+      } catch (e) {
+        this.resync()
+        tx.status = 'failed'
+        tx.doneAt = Date.now()
+        tx.error = explain(e)
+      }
+      this.onChange({ ...tx })
+    })
+    return tx
+  }
+}
+
+export function explain(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  if (/insufficient funds|insufficient coins/i.test(raw)) return 'Not enough GNOT in your game wallet.'
+  if (/unknown address|account.*not.*(found|exist)/i.test(raw))
+    return 'Your game wallet is empty. Fund it first.'
+  if (/sequence/i.test(raw)) return 'Out of step with the chain; try again.'
+  return readLog(raw)
+}

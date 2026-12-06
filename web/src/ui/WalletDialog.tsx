@@ -1,0 +1,243 @@
+import { useState } from 'react'
+import { Copy, ExternalLink, KeyRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { config } from '@/lib/config'
+import { fmtGnot, HAT_NAMES, hatIndex, parseGnot } from '@/lib/econ'
+import { connectAdena, fundFromAdena, hasAdena } from '@/lib/adena'
+import { forgetKey, isValidKeyHex, newKeyHex, storedKey, type TxEngine } from '@/lib/wallet'
+import { GoldButton, WoodButton } from './Panels'
+import { HatSwatch } from './Hud'
+
+const SEND_FEE = 1_000 // keep enough for the cash-out transaction's own fee
+
+export function WalletDialog({
+  open,
+  onOpenChange,
+  address,
+  balance,
+  engine,
+  activateKey,
+  onForget,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  address: string | null
+  balance: number | null
+  engine: TxEngine | null
+  activateKey: (hex: string) => Promise<string>
+  onForget: () => void
+}) {
+  const [importing, setImporting] = useState(false)
+  const [importKey, setImportKey] = useState('')
+  const [adena, setAdena] = useState<string | null>(null)
+  const [fundIn, setFundIn] = useState('10')
+  const [busy, setBusy] = useState(false)
+  const [reveal, setReveal] = useState(false)
+  const [forgetSure, setForgetSure] = useState(false)
+  const [cashTo, setCashTo] = useState('')
+
+  async function create() {
+    setBusy(true)
+    try {
+      await activateKey(newKeyHex())
+      toast.success('Game wallet ready. Fund it to start playing.')
+    } catch (e) {
+      toast.error(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function doImport() {
+    if (!isValidKeyHex(importKey)) return toast.error('That is not a 64-character hex key.')
+    setBusy(true)
+    try {
+      await activateKey(importKey)
+      setImporting(false)
+      setImportKey('')
+      toast.success('Game wallet restored.')
+    } catch (e) {
+      toast.error(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function linkAdena() {
+    try {
+      const a = await connectAdena()
+      setAdena(a.address)
+      setCashTo((c) => c || a.address)
+      if (a.chainId && a.chainId !== config.chainId) toast.warning(`Adena is on ${a.chainId}. Switch it to ${config.chainId} to send.`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function fund() {
+    const amt = parseGnot(fundIn)
+    if (!adena || !address || !amt) return
+    setBusy(true)
+    try {
+      await fundFromAdena(adena, address, amt)
+      toast.success(`Sent ${fmtGnot(amt)} from Adena. It lands within a block or two.`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function cashOut() {
+    if (!engine || balance === null) return
+    const to = cashTo.trim()
+    if (!/^g1[0-9a-z]{38}$/.test(to)) return toast.error('Enter a g1… address to send to.')
+    const amt = balance - SEND_FEE
+    if (amt <= 0) return toast.error('Nothing to cash out.')
+    engine.send(to, amt, `Cash out ${fmtGnot(amt)}`)
+    onOpenChange(false)
+  }
+
+  function copy(text: string, what: string) {
+    navigator.clipboard.writeText(text).then(
+      () => toast.success(`${what} copied`),
+      () => toast.error('Could not copy; select it by hand.'),
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="board-panel max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="pixel text-xl text-amber">Game wallet</DialogTitle>
+          <DialogDescription className="text-[13.5px] leading-relaxed">
+            A key that lives in this browser and signs your moves directly, so there's no pop-up per tap. Every move is still a real Gno.land
+            transaction from this address. Testnet GNOT only.
+          </DialogDescription>
+        </DialogHeader>
+
+        {!address && !importing && (
+          <div className="grid gap-3">
+            <GoldButton disabled={busy} onClick={create}>
+              Create my game wallet
+            </GoldButton>
+            <WoodButton onClick={() => setImporting(true)}>I have a key to restore</WoodButton>
+          </div>
+        )}
+
+        {!address && importing && (
+          <div className="grid gap-3">
+            <Label htmlFor="importkey">Private key (64 hex characters)</Label>
+            <Input id="importkey" value={importKey} onChange={(e) => setImportKey(e.target.value)} autoComplete="off" spellCheck={false} className="tabular" />
+            <GoldButton disabled={busy} onClick={doImport}>
+              Restore
+            </GoldButton>
+            <WoodButton onClick={() => setImporting(false)}>Back</WoodButton>
+          </div>
+        )}
+
+        {address && (
+          <div className="grid gap-5">
+            <div className="flex items-center gap-3 rounded-[4px] bg-black/25 p-3">
+              <HatSwatch addr={address} className="size-8" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] text-muted-foreground">{HAT_NAMES[hatIndex(address)]} hat · balance</div>
+                <div className="tabular text-lg font-extrabold text-gold">{balance === null ? '…' : fmtGnot(balance, 4)}</div>
+                <div className="tabular truncate text-xs text-muted-foreground">{address}</div>
+              </div>
+              <button onClick={() => copy(address, 'Address')} className="grid size-9 place-items-center rounded-[4px] text-muted-foreground hover:bg-white/5 hover:text-amber" aria-label="Copy address">
+                <Copy className="size-4" />
+              </button>
+            </div>
+
+            <section className="grid gap-2.5">
+              <h3 className="text-[14px] font-extrabold tracking-wide text-foreground">Fund it</h3>
+              {hasAdena() ? (
+                adena ? (
+                  <div className="flex items-end gap-2">
+                    <div className="grid flex-1 gap-1.5">
+                      <Label htmlFor="fund" className="text-[13px]">
+                        Send from Adena
+                      </Label>
+                      <Input id="fund" inputMode="decimal" value={fundIn} onChange={(e) => setFundIn(e.target.value)} className="tabular" />
+                    </div>
+                    <GoldButton className="w-auto" disabled={busy || !parseGnot(fundIn)} onClick={fund}>
+                      Send
+                    </GoldButton>
+                  </div>
+                ) : (
+                  <WoodButton onClick={linkAdena}>Connect Adena (one approval per transfer)</WoodButton>
+                )
+              ) : (
+                <p className="text-[13px] text-muted-foreground">No Adena found in this browser. Use the faucet below, or install Adena from adena.app.</p>
+              )}
+              <a
+                href={config.faucet}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => copy(address, 'Address')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#6b4c2e] bg-[#3a2a1d] px-3 py-2 text-sm text-foreground transition hover:bg-[#47331f]"
+              >
+                Copy address and open the faucet <ExternalLink className="size-3.5" />
+              </a>
+              <p className="text-xs text-muted-foreground">You need about 2 GNOT to claim a lot with a few days of deposit, plus a little for gas. A tend costs under 0.01 GNOT.</p>
+            </section>
+
+            <section className="grid gap-2.5">
+              <h3 className="text-[14px] font-extrabold tracking-wide text-foreground">Cash out</h3>
+              <div className="grid gap-1.5">
+                <Label htmlFor="cashto" className="text-[13px]">
+                  Send everything to
+                </Label>
+                <Input id="cashto" placeholder="g1…" value={cashTo} onChange={(e) => setCashTo(e.target.value)} className="tabular" spellCheck={false} />
+              </div>
+              <WoodButton disabled={!balance || balance <= SEND_FEE} onClick={cashOut}>
+                Send {balance && balance > SEND_FEE ? fmtGnot(balance - SEND_FEE, 4) : 'balance'}
+              </WoodButton>
+              <p className="text-xs text-muted-foreground">Coins in lot deposits stay there until you withdraw, abandon or get bought out.</p>
+            </section>
+
+            <section className="grid gap-2.5">
+              <h3 className="text-[14px] font-extrabold tracking-wide text-foreground">Back up your key</h3>
+              <p className="text-xs text-muted-foreground">Clearing this browser's data deletes the key, and with it your lots and coins. Save it somewhere safe. Anyone with it controls this wallet.</p>
+              {reveal ? (
+                <div className="flex items-center gap-2 rounded-[4px] bg-black/40 p-2">
+                  <code className="tabular min-w-0 flex-1 text-[11px] break-all text-foreground">{storedKey()}</code>
+                  <button onClick={() => copy(storedKey() ?? '', 'Key')} className="grid size-8 place-items-center rounded-[4px] text-muted-foreground hover:text-amber" aria-label="Copy key">
+                    <Copy className="size-4" />
+                  </button>
+                </div>
+              ) : (
+                <WoodButton onClick={() => setReveal(true)}>
+                  <span className="inline-flex items-center gap-2">
+                    <KeyRound className="size-4" /> Show my key
+                  </span>
+                </WoodButton>
+              )}
+              {!forgetSure ? (
+                <WoodButton danger onClick={() => setForgetSure(true)}>
+                  Remove this wallet from the browser
+                </WoodButton>
+              ) : (
+                <WoodButton
+                  danger
+                  onClick={() => {
+                    forgetKey()
+                    setForgetSure(false)
+                    setReveal(false)
+                    onForget()
+                  }}
+                >
+                  Yes, remove it. I saved the key.
+                </WoodButton>
+              )}
+            </section>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
