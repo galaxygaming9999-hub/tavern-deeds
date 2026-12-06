@@ -1,0 +1,60 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  realm:
+    name: Realm tests (gno v1.8.1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The Gno toolchain at the release the Onyx testnet runs.
+      - uses: actions/checkout@v4
+        with:
+          repository: gnolang/gno
+          ref: v1.8.1
+          path: gno
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gno/go.mod
+          cache-dependency-path: gno/go.sum
+      - name: Install gno
+        working-directory: gno
+        run: go install ./gnovm/cmd/gno
+      # The realm imports packages from the gno examples (avl, ufmt), so test it
+      # in place there, at its own module path.
+      - name: Place the realm in the examples tree
+        run: |
+          mod=$(sed -n 's/^module = "\(.*\)"/\1/p' deeds/gnomod.toml)
+          mkdir -p "gno/examples/$mod"
+          cp deeds/* "gno/examples/$mod/"
+          echo "MOD=$mod" >> "$GITHUB_ENV"
+      - name: gno test
+        working-directory: gno/examples
+        run: gno test -v "./$MOD/"
+
+  web:
+    name: Web app (types, demo rules, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # The demo chain must play by the realm's rules: run the realm's test
+      # scenarios against its port.
+      - run: npm run sim-check
+      - run: npm run build
