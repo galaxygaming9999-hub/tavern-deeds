@@ -52,7 +52,7 @@ Testnet only. Clearing browser data deletes the key.
 
 - Transactions are signed one after another with a locally tracked sequence number and broadcast without waiting for a block, so a burst of taps lands in the next one or two blocks.
 - A block watcher reads every block over RPC, matches transaction hashes (SHA-256 of the raw transaction) and reports each one's height, gas used and confirm time.
-- Tend uses a fixed gas budget (8.5M; about 6M is used, mostly loading the realm), so a tap never waits for a simulation. The budget rises on its own if the chain reports more gas used.
+- Tend uses a fixed gas budget (13M; about 8.7M is used on Onyx, mostly loading the realm), so a tap never waits for a simulation. The budget rises on its own if the chain reports more gas used, and the game remembers it across visits.
 - Every other action is simulated first. That sets an exact gas budget, and a move the rules would refuse (lot already taken, deposit too small) fails with a clear message and no fee.
 
 Measured on a local chain: a 12-tap burst confirmed 12 of 12, several in the same block, in 1.0 to 1.4 seconds each.

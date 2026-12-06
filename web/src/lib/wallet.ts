@@ -66,12 +66,13 @@ export function forgetKey() {
 // headroom. The engine raises a budget whenever the chain reports more gas
 // used than this, so taps never need a simulation round-trip.
 // Tend is the fast tap, so it never waits for a simulation: about 6M on a
-// local chain (most of it is loading the realm), budgeted at 8.5M.
+// local chain and about 8.7M on Onyx (most of it is loading the realm),
+// budgeted at 13M (0.013 GNOT a tap).
 // Other actions are simulated first, which also turns a doomed move (lot
 // already taken, deposit too small) into a clear message with no fee spent;
 // these figures are only the fallback if simulation is unavailable.
 const GAS: Record<string, number> = {
-  Tend: 8_500_000,
+  Tend: 13_000_000,
   Buy: 30_000_000,
   SetPrice: 20_000_000,
   TopUp: 20_000_000,
@@ -85,6 +86,20 @@ const GAS: Record<string, number> = {
 const NO_SIMULATE = new Set(['Tend', 'send'])
 const SIM_GAS = 100_000_000
 const HEADROOM = 1.4
+const GAS_STORAGE = 'tavern-deeds:gas'
+
+/** Budgets raised on earlier visits, never below the defaults. */
+function learnedGas(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GAS_STORAGE) ?? '{}') as Record<string, unknown>
+    const out: Record<string, number> = {}
+    for (const [k, v] of Object.entries(raw))
+      if (typeof v === 'number' && v > (GAS[k] ?? 0) && v <= SIM_GAS) out[k] = v
+    return out
+  } catch {
+    return {}
+  }
+}
 
 /** Gas the chain says a transaction needed, from an out-of-gas error. */
 function gasFromError(raw: string): number | null {
@@ -122,19 +137,29 @@ export class TxEngine {
     this.seq = BigInt(acc.BaseAccount.sequence)
   }
 
-  private gas: Record<string, number> = { ...GAS }
+  private gas: Record<string, number> = { ...GAS, ...learnedGas() }
 
   /** Raise an action's budget after seeing what it really used. */
   learn(method: string, used: number) {
     const want = Math.ceil(used * HEADROOM)
-    if (want > (this.gas[method] ?? 0)) this.gas[method] = want
+    if (want > (this.gas[method] ?? 0)) this.raise(method, want)
   }
 
   learnFromError(method: string, raw: string): boolean {
     const used = gasFromError(raw)
     if (!used) return false
-    this.gas[method] = Math.max(this.gas[method] ?? 0, Math.ceil(used * 1.6))
+    this.raise(method, Math.max(this.gas[method] ?? 0, Math.ceil(used * 1.6)))
     return true
+  }
+
+  /** Set a budget and remember it, so a reload does not relearn it the hard way. */
+  private raise(method: string, gas: number) {
+    this.gas[method] = Math.min(gas, SIM_GAS)
+    try {
+      localStorage.setItem(GAS_STORAGE, JSON.stringify({ ...learnedGas(), [method]: this.gas[method] }))
+    } catch {
+      // storage full or blocked: the budget still holds for this visit
+    }
   }
 
   /** Forget the cached sequence, e.g. after a rejected transaction. */
