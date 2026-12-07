@@ -7,7 +7,10 @@ import {
   cropName,
   fmtGnot,
   nextGoal,
-  SHEAF_AT,
+  goalFrom,
+  isTended,
+  sharesRule,
+  blocksTillWilt,
   tendRank,
   growthStage,
   HAT_NAMES,
@@ -17,11 +20,10 @@ import {
   parseGnot,
   periodTax,
   shortAddr,
-  STAGE_NEXT,
   taxPct,
 } from '@/lib/econ'
 import { buyHasLimit, realmURL, UGNOT } from '@/lib/config'
-import { LEGACY } from '@/lib/legacy'
+import { Leaderboards } from '@/ui/Leaderboards'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -214,6 +216,9 @@ function PlotStats({ p, board }: { p: Plot; board: BoardState }) {
         ['Tax per day', fmtGnot(periodTax(p.price, r))],
         ['Deposit left', `${fmtGnot(p.deposit)} (~${blocksToTime(blocksLeft(p, r))})`],
         ['Crop', `${cropName(p.tends)}${wilted ? ', wilting' : ''} · ${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`],
+        ...(sharesRule(r)
+          ? [['Dividend share', isTended(p, board.height, r) ? `🌱 Full (${r.tendedShares} shares)` : `🥀 Half (${r.wiltedShares} share)`] as [string, ReactNode]]
+          : []),
         ['Paid for it', fmtGnot(p.paidFor)],
         ['Tax paid so far', fmtGnot(p.taxPaid)],
         ['Unclaimed dividends', fmtGnot(p.unclaimed)],
@@ -350,7 +355,8 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
   const [sure, setSure] = useState(false)
   const loc = { x, y }
   const next = nextGoal(p.tends)
-  const from = [0, ...STAGE_NEXT.filter(Number.isFinite), ...SHEAF_AT].filter((n) => n <= p.tends).pop() ?? 0
+  const from = goalFrom(p.tends)
+  const tended = isTended(p, board.height, r)
   const golden = stage >= 4
   const rank = tendRank(p, board.plots)
   return (
@@ -359,17 +365,17 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[15px] font-extrabold text-foreground">{cropName(p.tends)}</span>
           <span className="tabular text-right text-xs text-muted-foreground">
-            {next === null ? 'The finest crop there is' : `${next - p.tends} ${next - p.tends === 1 ? 'tend' : 'tends'} to ${golden ? 'the next sheaf' : 'the next stage'}`}
+            {`${next - p.tends} ${next - p.tends === 1 ? 'tend' : 'tends'} to ${golden ? 'the next level' : 'the next stage'}`}
           </span>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-[2px] bg-black/40">
-          <div className={`h-full transition-all ${golden ? 'bg-amber' : 'bg-moss'}`} style={{ width: `${next === null ? 100 : Math.min(100, ((p.tends - from) / (next - from)) * 100)}%` }} />
+          <div className={`h-full transition-all ${golden ? 'bg-amber' : 'bg-moss'}`} style={{ width: `${Math.min(100, ((p.tends - from) / (next - from)) * 100)}%` }} />
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           {golden
-            ? `Golden crops keep growing: a sheaf at ${SHEAF_AT.join(', ')} tends. `
+            ? 'Harvest levels never end: each costs 10 tends more than the last. '
             : stage === 3
-              ? 'Golden at 30 tends, then sheaves of harvest. '
+              ? 'Golden at 30 tends, then harvest levels without end. '
               : ''}
           #{rank} of {board.plots.length} lots in this world by tends.
         </p>
@@ -377,7 +383,14 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
           {tend?.inFlight ? `Tend · ${tend.inFlight} sending` : 'Tend'} <span className="hidden sm:inline">(Space)</span>
         </GoldButton>
         {tend && <TendStatus s={tend} className="mt-2" />}
-        <p className="mt-2 text-xs text-muted-foreground">Gas only, no coins. Tap as fast as you like: each tap is its own transaction.</p>
+        {sharesRule(r) && (
+          <p className={`mt-2 text-xs ${tended ? 'text-moss' : 'text-amber'}`}>
+            {tended
+              ? `🌱 Tended: this lot earns the full dividend share for ${blocksToTime(blocksTillWilt(p, board.height, r))} more.`
+              : '🥀 Wilted: this lot earns half a share. One tend restores the full share for a day.'}
+          </p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Gas only, no coins. One tend a day keeps the full share; more tends raise your level.</p>
       </div>
       <PlotStats p={p} board={board} />
       <Tabs defaultValue="price">
@@ -456,7 +469,9 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
     <Sheet title="The Tavern" onClose={onClose}>
       <div className="grid gap-5">
         <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-          Every coin of tax and every claim fee is split equally between the lots that are held. Your share builds up here until you collect it.
+          {sharesRule(board.rules)
+            ? 'Every coin of tax and every claim fee is shared between the held lots: a lot tended in the last day holds 2 shares, a wilted one 1. Your share builds up here until you collect it.'
+            : 'Every coin of tax and every claim fee is split equally between the lots that are held. Your share builds up here until you collect it.'}
         </p>
         <div className="rounded-[4px] bg-black/25 p-3">
           <Rows
@@ -465,7 +480,7 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
               ['Earned all time', player ? fmtGnot(player.earned) : '–'],
               ['Your lots', String(mine.length)],
               ['Your tends', player ? String(player.tends) : '–'],
-              ...(player?.legacyPending ? [['From the old village', <b className="tabular font-bold text-gold">{fmtGnot(player.legacyPending)}</b>] as [string, ReactNode]] : []),
+              ...(player?.oldPending ?? []).map((o) => [`From the ${oldName(o.realm)}`, <b className="tabular font-bold text-gold">{fmtGnot(o.amount)}</b>] as [string, ReactNode]),
             ]}
           />
           <div className="mt-3">
@@ -476,13 +491,14 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
             ) : (
               <GoldButton onClick={onNeedWallet}>Make a game wallet first</GoldButton>
             )}
-            {me && player?.legacyPending ? (
-              <div className="mt-2">
-                <GoldButton onClick={() => act('Claim', [], { label: 'Collect old-village dividends', realm: LEGACY.from })}>
-                  {`Collect ${fmtGnot(player.legacyPending)} from the old village`}
-                </GoldButton>
-              </div>
-            ) : null}
+            {me &&
+              (player?.oldPending ?? []).map((o) => (
+                <div key={o.realm} className="mt-2">
+                  <GoldButton onClick={() => act('Claim', [], { label: `Collect ${oldName(o.realm)} dividends`, realm: o.realm })}>
+                    {`Collect ${fmtGnot(o.amount)} from the ${oldName(o.realm)}`}
+                  </GoldButton>
+                </div>
+              ))}
           </div>
         </div>
         <section>
@@ -513,9 +529,8 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
 
 // ---------------- notice board ----------------
 
-export function BoardPanel({ board, onClose, onGuide }: { board: BoardState; onClose: () => void; onGuide: () => void }) {
+export function BoardPanel({ board, me, onClose, onGuide }: { board: BoardState; me?: string | null; onClose: () => void; onGuide: () => void }) {
   const r = board.rules
-  const tenders = [...board.plots].sort((a, b) => b.tends - a.tends).filter((p) => p.tends > 0).slice(0, 5)
   return (
     <Sheet title="Notice board" onClose={onClose}>
       <div className="grid gap-5">
@@ -543,22 +558,7 @@ export function BoardPanel({ board, onClose, onGuide }: { board: BoardState; onC
             </ul>
           )}
         </section>
-        <section>
-          <h3 className="mb-2 text-[14px] font-extrabold tracking-wide text-foreground">Best-tended lots</h3>
-          {tenders.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">No tending yet. Own a lot and press Space on it.</p>
-          ) : (
-            <ol className="grid gap-1.5">
-              {tenders.map((p) => (
-                <li key={`${p.x}-${p.y}`} className="flex items-center gap-2 text-[13px]">
-                  <HatSwatch addr={p.owner} className="size-4" />
-                  <span className="truncate">{p.label || `Lot (${p.x}, ${p.y})`}</span>
-                  <span className="tabular ml-auto text-muted-foreground">{p.tends} {p.tends === 1 ? 'tend' : 'tends'}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+        <Leaderboards board={board} me={me ?? null} />
         <a href={realmURL()} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-amber underline-offset-4 hover:underline">
           See the realm on gnoweb <ExternalLink className="size-3.5" />
         </a>
@@ -591,4 +591,9 @@ export function PoolPanel({ board, onClose }: { board: BoardState; onClose: () =
       </div>
     </Sheet>
   )
+}
+
+/** A short name for an older version of the village, e.g. "v4 village". */
+function oldName(realm: string): string {
+  return (realm.split('/').pop() ?? 'old') + ' village'
 }

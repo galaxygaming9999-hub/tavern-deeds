@@ -1,6 +1,7 @@
 import type { BoardState, Plot } from '@/lib/chain'
 import { growthStage, HATS, hatIndex, isWilted, sheaves, shortAddr } from '@/lib/econ'
 import { reducedMotion } from '@/lib/motion'
+import { ambienceAt, flakeCount, makeFlakes, seasonWash, shade as skyShade, skyStops, stepFlakes, type Ambience, type Flake } from './sky'
 import {
   BOARD,
   buildings,
@@ -68,6 +69,9 @@ export class Game {
   private ground: HTMLCanvasElement
   private groundOrigin = { x: 0, y: 0 }
   private stars: { x: number; y: number; r: number; p: number }[] = []
+  private amb: Ambience = ambienceAt(new Date())
+  private ambAt = 0
+  private flakes: Flake[] = []
   private raf = 0
   private last = 0
   private t = 0
@@ -116,6 +120,7 @@ export class Game {
       const dt = Math.min(0.05, (now - (this.last || now)) / 1000)
       this.last = now
       this.t += dt
+      this.updateSky(dt)
       this.update(dt)
       this.strollVillagers(dt)
       this.render()
@@ -317,6 +322,23 @@ export class Game {
   }
 
   // ---------- simulation ----------
+
+  /** Reads the clock every few seconds and moves the season's weather. */
+  private updateSky(dt: number) {
+    if (this.t - this.ambAt > 5 || this.ambAt === 0) {
+      this.ambAt = this.t || 0.001
+      const before = this.amb.season
+      this.amb = ambienceAt(new Date())
+      const want = reducedMotion() ? 0 : flakeCount(this.amb)
+      if (before !== this.amb.season || Math.abs(this.flakes.length - want) > 4) this.flakes = makeFlakes(this.amb.season, want)
+    }
+    stepFlakes(this.flakes, this.amb.season, dt, this.t)
+  }
+
+  /** Time of day and season, for the HUD. */
+  ambience(): Ambience {
+    return this.amb
+  }
 
   private update(dt: number) {
     let mx = 0
@@ -586,16 +608,20 @@ export class Game {
     const cw = this.canvas.width
     const ch = this.canvas.height
 
-    // night sky
+    // sky: night, dawn, day or dusk from the player's clock
+    const amb = this.amb
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    const stops = skyStops(amb)
     const sky = ctx.createLinearGradient(0, 0, 0, ch)
-    sky.addColorStop(0, '#0b0f22')
-    sky.addColorStop(0.6, '#141a33')
-    sky.addColorStop(1, '#1b2142')
+    sky.addColorStop(0, stops[0])
+    sky.addColorStop(0.6, stops[1])
+    sky.addColorStop(1, stops[2])
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, cw, ch)
+    const starry = 1 - amb.light
     for (const s of this.stars) {
-      const a = 0.35 + 0.35 * Math.sin(this.t * 1.3 + s.p)
+      if (starry < 0.05) break
+      const a = (0.35 + 0.35 * Math.sin(this.t * 1.3 + s.p)) * starry
       ctx.fillStyle = `rgba(230,225,255,${a})`
       ctx.fillRect(Math.round(s.x * cw), Math.round(s.y * ch), s.r * d, s.r * d)
     }
@@ -739,16 +765,38 @@ export class Game {
     }
     ctx.globalAlpha = 1
 
-    // night shade, then warm light on top
+    // the time of day's shade and the season's wash, then lamplight on top
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = 'rgba(16,20,52,0.32)'
+    ctx.fillStyle = skyShade(amb)
     ctx.fillRect(0, 0, cw, ch)
+    const wash = seasonWash(amb.season)
+    if (wash) {
+      ctx.fillStyle = wash
+      ctx.fillRect(0, 0, cw, ch)
+    }
     ctx.restore()
     ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.15 + 0.85 * (1 - amb.light)
     for (const bd of buildings) if (bd.kind === 'lantern') lanternGlow(ctx, bd.x, bd.y, this.t, bd.x * 3 + bd.y)
     tavernLights(ctx, TAVERN.x, TAVERN.y, TAVERN.w, TAVERN.d, this.t)
+    ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
+
+    // the season's weather: snow, blossom, fireflies or falling leaves
+    if (this.flakes.length) {
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      const glow = amb.season === 'summer'
+      if (glow) ctx.globalCompositeOperation = 'lighter'
+      for (const f of this.flakes) {
+        ctx.globalAlpha = glow ? 0.45 + 0.45 * Math.sin(this.t * 3 + f.p) : 0.85
+        ctx.fillStyle = f.c
+        const s = f.r * d
+        ctx.fillRect(Math.round(f.x * cw), Math.round(f.y * ch), s, s)
+      }
+      ctx.restore()
+    }
 
     // focus ring under the player's lot
     if (this.focus && this.focus.kind === 'plot') {

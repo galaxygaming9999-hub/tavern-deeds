@@ -20,6 +20,8 @@ const MAX_PRICE = 100_000_000_000
 const TAX_BPS = 200
 const PERIOD = 23_400
 const MIN_DEPOSIT_PERIODS = 1
+const TENDED_SHARES = 2 // v5: a lot tended within the last period
+const WILTED_SHARES = 1
 const MAX_LABEL = 24
 const MAX_HOLDERS = 50
 const MAX_ACTIVITY = 20
@@ -49,12 +51,14 @@ type Plot = {
   label: string
   tends: number
   lastTend: number
+  shares: number // of the dividend pool at the last payout (v5)
 }
 
 type World = {
   plots: (Plot | null)[]
   owned: number
-  acc: number
+  acc: number // dividend per share
+  shares: number
   dust: number
   earned: Record<string, number>
   totalTax: number
@@ -84,6 +88,7 @@ function newWorld(): World {
     plots: Array(NUM).fill(null),
     owned: 0,
     acc: 0,
+    shares: 0,
     dust: 0,
     earned: {},
     totalTax: 0,
@@ -203,18 +208,49 @@ class Realm {
   logf(line: string) {
     this.wd.activity = [line, ...this.wd.activity].slice(0, MAX_ACTIVITY)
   }
-  distribute(amount: number) {
+  // v5: a lot tended within the last period holds TENDED_SHARES of the pool,
+  // a wilted or never-tended one WILTED_SHARES (engine.gno sharesAt).
+  sharesAt(p: Plot, h: number): number {
+    return p.lastTend > 0 && h - p.lastTend <= PERIOD ? TENDED_SHARES : WILTED_SHARES
+  }
+  refreshShares(h: number) {
+    for (const p of this.wd.plots) {
+      if (!p) continue
+      const s = this.sharesAt(p, h)
+      if (s !== p.shares) {
+        this.creditDividends(p)
+        this.wd.shares += s - p.shares
+        p.shares = s
+      }
+    }
+  }
+  distribute(amount: number, h: number) {
+    this.refreshShares(h)
     const total = amount + this.wd.dust
-    if (this.wd.owned === 0) {
+    if (this.wd.shares === 0) {
       this.wd.dust = total
       return
     }
-    const share = idiv(total, this.wd.owned)
-    this.wd.acc += share
-    this.wd.dust = total - share * this.wd.owned
+    const per = idiv(total, this.wd.shares)
+    this.wd.acc += per
+    this.wd.dust = total - per * this.wd.shares
+  }
+  placePlot(i: number, p: Plot, h: number) {
+    p.shares = this.sharesAt(p, h)
+    p.divSnapshot = this.wd.acc
+    this.wd.plots[i] = p
+    this.wd.owned++
+    this.wd.shares += p.shares
+  }
+  removePlot(i: number) {
+    const p = this.wd.plots[i]!
+    this.creditDividends(p)
+    this.wd.shares -= p.shares
+    this.wd.plots[i] = null
+    this.wd.owned--
   }
   creditDividends(p: Plot) {
-    const pending = this.wd.acc - p.divSnapshot
+    const pending = (this.wd.acc - p.divSnapshot) * p.shares
     if (pending > 0) {
       this.s.balances[p.owner] = (this.s.balances[p.owner] ?? 0) + pending
       this.wd.earned[p.owner] = (this.wd.earned[p.owner] ?? 0) + pending
@@ -232,15 +268,13 @@ class Realm {
       if (h > p.lastHeight) p.lastHeight = h
       collected += tax
       if (p.deposit <= 0) {
-        this.creditDividends(p)
         this.logf(`🔨 (${i % SIZE},${Math.floor(i / SIZE)}) foreclosed from ${short(p.owner)}: deposit ran out`)
         this.loseLot(p.owner)
-        this.wd.plots[i] = null
-        this.wd.owned--
+        this.removePlot(i)
       }
     })
     this.wd.totalTax += collected
-    this.distribute(collected)
+    this.distribute(collected, h)
   }
   ownedPlot(caller: string, i: number): Plot {
     const p = this.wd.plots[i]
@@ -272,26 +306,25 @@ class Realm {
     const out: Transfer[] = []
     let sales = 0
     if (!p) {
-      this.distribute(cost)
+      this.distribute(cost, h)
       this.wd.totalFees += cost
-      this.wd.owned++
       this.logf(`🌱 ${short(caller)} claimed (${x},${y}) and priced it at ${fmtG(newPrice)}`)
     } else {
-      this.creditDividends(p)
       out.push({ to: p.owner, amount: cost + p.deposit })
       const profit = cost - p.paidFor
       if (profit > 0) this.wd.earned[p.owner] = (this.wd.earned[p.owner] ?? 0) + profit
       sales = p.sales + 1
       this.wd.totalSales++
       this.loseLot(p.owner)
+      this.removePlot(i)
       this.logf(`💰 ${short(caller)} bought (${x},${y}) from ${short(p.owner)} for ${fmtG(cost)}`)
     }
     this.wd.totalVolume += cost
     this.gainLot(caller)
-    this.wd.plots[i] = {
-      owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, taxRem: 0, divSnapshot: this.wd.acc,
-      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0,
-    }
+    this.placePlot(i, {
+      owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, taxRem: 0, divSnapshot: 0,
+      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0, shares: 0,
+    }, h)
     return out
   }
   setPrice(caller: string, x: number, y: number, newPrice: number, h: number) {
@@ -322,11 +355,9 @@ class Realm {
     const i = this.index(x, y)
     this.settleAll(h)
     const p = this.ownedPlot(caller, i)
-    this.creditDividends(p)
     const refund = p.deposit
     this.loseLot(caller)
-    this.wd.plots[i] = null
-    this.wd.owned--
+    this.removePlot(i)
     this.logf(`🚪 ${short(caller)} abandoned (${x},${y})`)
     return refund > 0 ? [{ to: caller, amount: refund }] : []
   }
@@ -362,7 +393,7 @@ class Realm {
     const s = this.seatOf(a)
     if (s < 0) return total
     const w = this.s.worlds[s]
-    for (const p of w.plots) if (p && p.owner === a) total += w.acc - p.divSnapshot
+    for (const p of w.plots) if (p && p.owner === a) total += (w.acc - p.divSnapshot) * p.shares
     return total
   }
 
@@ -442,7 +473,7 @@ class Realm {
       const [owed] = owedTax(p, h)
       plots.push({
         x: i % SIZE, y: Math.floor(i / SIZE), owner: p.owner, price: p.price, deposit: p.deposit - owed,
-        paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: w.acc - p.divSnapshot, acquired: p.acquired,
+        paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: (w.acc - p.divSnapshot) * p.shares, shares: p.shares, acquired: p.acquired,
         sales: p.sales, tends: p.tends, lastTend: p.lastTend, emoji: p.emoji, label: p.label,
       })
     })
@@ -450,7 +481,7 @@ class Realm {
       height: h, world, worlds: this.s.worlds.length, holders: w.holders, maxHolders: MAX_HOLDERS, owned: w.owned,
       accPerPlot: w.acc, totalTax: w.totalTax, totalFees: w.totalFees, totalVolume: w.totalVolume,
       totalSales: w.totalSales, totalTends: w.totalTends, txCount: w.txCount,
-      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, palette: PALETTE },
+      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, tendedShares: TENDED_SHARES, wiltedShares: WILTED_SHARES, palette: PALETTE },
       plots, activity: [...w.activity],
     }
   }

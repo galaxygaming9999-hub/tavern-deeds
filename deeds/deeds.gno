@@ -127,7 +127,7 @@ func Poke(cur realm, world int) {
 	wd.txCount++
 }
 
-// Import copies lots from the old v2 village into world 1 (deployer only,
+// Import copies lots from the old v4 village into world 1 (deployer only,
 // before Seal). Send exactly the sum of the deposits. See migrate.gno.
 func Import(cur realm, lots string) {
 	caller := userCaller(cur)
@@ -135,6 +135,18 @@ func Import(cur realm, lots string) {
 	n, err := importLots(caller, lots, sentUgnot(), runtime.ChainHeight())
 	must(err)
 	chain.Emit("Import", "lots", ufmt.Sprintf("%d", n))
+}
+
+// ImportHistory carries the old villages' lifetime counters and each
+// player's lifetime earnings and tends into world 1 (deployer only, once,
+// before Seal). It moves no coins. See migrate.gno.
+func ImportHistory(cur realm, data string) {
+	caller := userCaller(cur)
+	requireNoSend()
+	must(enter(0))
+	n, err := importHistory(caller, data)
+	must(err)
+	chain.Emit("ImportHistory", "players", ufmt.Sprintf("%d", n))
 }
 
 // Seal ends the migration and opens the village to players. It cannot be undone.

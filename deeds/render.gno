@@ -49,7 +49,7 @@ func Render(path string) string {
 	return renderHome()
 }
 
-// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v4
+// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v5
 func base() string {
 	return strings.TrimPrefix(unsafe.CurrentRealm().PkgPath(), "gno.land")
 }
@@ -113,7 +113,7 @@ func renderHome() string {
 	if !sealed {
 		out += "> 🚚 **Moving in.** The village is being copied over from the old realm. Play opens in a few minutes.\n\n"
 	}
-	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot.\n\n"
+	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and a lot tended in the last day earns double a wilted one.\n\n"
 	if WebAppURL != "" {
 		out += button(WebAppURL, "Play the village", "warning") + " "
 	}
@@ -127,7 +127,7 @@ func renderHome() string {
 	out += "<gno-columns-sep>\n"
 	out += stat("Tax shared so far", fmtGnot(wd.totalTax+wd.totalFees))
 	out += "<gno-columns-sep>\n"
-	out += stat("Earned by each lot", fmtGnot(wd.accPerPlot))
+	out += stat("Earned by a tended lot", fmtGnot(wd.accPerPlot*TendedShares))
 	out += "</gno-columns>\n\n"
 
 	// The map: one square per lot, laid out like the board.
@@ -201,7 +201,7 @@ func renderLeaders() string {
 		if p == nil {
 			continue
 		}
-		pending := wd.accPerPlot - p.DivSnapshot
+		pending := unclaimedOf(p)
 		if pending <= 0 {
 			continue
 		}
@@ -318,7 +318,12 @@ func renderPlot(x, y int) string {
 	out += ufmt.Sprintf("| Held since block | %d |\n", p.Acquired)
 	out += "| Paid for it | " + fmtGnot(p.PaidFor) + " |\n"
 	out += "| Tax paid | " + fmtGnot(p.TaxPaid+owed) + " |\n"
-	out += "| Unclaimed dividends | " + fmtGnot(wd.accPerPlot-p.DivSnapshot) + " |\n"
+	out += "| Unclaimed dividends | " + fmtGnot(unclaimedOf(p)) + " |\n"
+	if tendedAt(p, runtime.ChainHeight()) {
+		out += "| Dividend share | 🌱 tended: 2 shares |\n"
+	} else {
+		out += "| Dividend share | 🥀 wilted: 1 share, tend it to double |\n"
+	}
 	out += ufmt.Sprintf("| Times sold | %d |\n", p.Sales)
 	out += "\n</gno-details>\n"
 	return out
@@ -356,7 +361,7 @@ func renderHow() string {
 	out += "<gno-columns>\n"
 	out += "<gno-frame>\n### 4. Get bought out\n\nAnyone can buy your lot at your price. You get the price and your unused deposit back.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
-	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders, an equal share per lot. Claim yours any time.\n</gno-frame>\n"
+	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders. A lot tended in the last day holds 2 shares, a wilted one 1. Claim yours any time.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
 	out += "<gno-frame>\n### 6. Keep it funded\n\nWhen a deposit runs dry the lot is foreclosed and goes back to empty.\n</gno-frame>\n"
 	out += "</gno-columns>\n\n"

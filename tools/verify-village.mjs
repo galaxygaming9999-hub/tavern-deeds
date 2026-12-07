@@ -13,7 +13,9 @@
 //   3. Lots: every lot is on the board, priced within the rules, with no
 //      negative deposit and no two lots on one square.
 //   4. Migration: every lot that has not changed hands since it moved in from
-//      v2 still has the owner recorded in migration/import-lots.txt.
+//      the previous version still has the owner in its import record.
+//   5. Shares (v5): the world's dividend shares add up over its lots, and every
+//      lot holds 2 shares or 1.
 // Exit code 0 when every check passes, 1 otherwise.
 
 import { createHash } from 'node:crypto'
@@ -21,10 +23,15 @@ import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4'
+const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5'
 const RPC = process.argv[3] ?? 'https://rpc.onyx.testnets.gno.land'
-const SNAPSHOT_HEIGHT = 1_678_014 // the v2 snapshot the import was built from
-const IMPORT = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', 'import-lots.txt')
+// The import record each version was filled from: v5 from v4 (migration/v4),
+// v4 from v2 (migration/).
+const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', REALM.endsWith('/v5') ? 'v4' : '')
+const IMPORT = join(MIGRATION, 'import-lots.txt')
+const SNAPSHOT_HEIGHT = existsSync(join(MIGRATION, 'snapshot.json'))
+  ? JSON.parse(readFileSync(join(MIGRATION, 'snapshot.json'), 'utf8')).height
+  : 1_678_014
 
 // ---- RPC ----
 
@@ -170,7 +177,23 @@ if (existsSync(IMPORT)) {
     if (p.owner === owner) kept++
     else moved.push(`(${x},${y}) owner ${p.owner} but the import says ${owner}`)
   }
-  check('Migration', moved.length === 0, moved.length ? moved.join('; ') : `${kept} of ${rows.length} imported lots still with their v2 owner, all matching the import record (the rest changed hands since)`)
+  check('Migration', moved.length === 0, moved.length ? moved.join('; ') : `${kept} of ${rows.length} imported lots still with their previous owner, all matching the import record (the rest changed hands since)`)
+}
+
+// 5. shares (v5: tended lots hold 2 shares of the dividend pool, wilted ones 1)
+if (worlds[0]?.rules?.tendedShares) {
+  const issues = []
+  for (const w of worlds) {
+    const r = w.rules
+    let sum = 0
+    for (const p of w.plots) {
+      sum += p.shares
+      if (p.shares !== r.tendedShares && p.shares !== r.wiltedShares) issues.push(`world ${w.world} (${p.x},${p.y}) holds ${p.shares} shares`)
+    }
+    if (sum !== w.shares) issues.push(`world ${w.world}: counts ${w.shares} shares, its lots hold ${sum}`)
+  }
+  const tended = worlds.flatMap((w) => w.plots).filter((p) => p.shares === worlds[0].rules.tendedShares).length
+  check('Shares', issues.length === 0, issues.length ? issues.join('; ') : `${tended} tended lots hold ${worlds[0].rules.tendedShares} shares, the rest ${worlds[0].rules.wiltedShares}; totals add up`)
 }
 
 // ---- report ----

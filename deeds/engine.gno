@@ -29,6 +29,14 @@ const (
 	// A new deed must arrive with at least this many periods of tax prepaid.
 	MinDepositPeriods int64 = 1
 
+	// Tended lots earn more. A lot tended within the last period holds
+	// TendedShares shares of the dividend pool; a wilted or never-tended lot
+	// holds WiltedShares. Tax is split by shares, so no coins are created:
+	// tending only moves dividends from neglected lots to cared-for ones, and
+	// one tend a period is all it takes, so tapping more earns nothing extra.
+	TendedShares int64 = 2
+	WiltedShares int64 = 1
+
 	MaxLabelLen  = 24
 	MaxHolders   = 50 // different lot holders a world can seat
 	MaxActivity  = 20
@@ -58,6 +66,7 @@ type Plot struct {
 	Label       string
 	Tends       int   // times the current owner tended this plot
 	LastTend    int64 // block height of the last tend (0 = never)
+	Shares      int64 // its shares of the dividend pool at the last distribution
 }
 
 type transfer struct {
@@ -71,7 +80,8 @@ type transfer struct {
 type World struct {
 	plots       []*Plot
 	owned       int       // number of plots with an owner
-	accPerPlot  int64     // cumulative dividend paid per owned plot
+	accPerPlot  int64     // cumulative dividend paid per share (a lot holds 1 or 2)
+	shares      int64     // total shares of every owned plot
 	dust        int64     // undistributed remainder, carried to the next distribution
 	earned      *avl.Tree // address -> lifetime earnings here (dividends + sale profit)
 	totalTax    int64
@@ -282,21 +292,76 @@ func logf(format string, args ...any) {
 
 // ---- dividend accounting ----
 
-// distribute shares amount (plus any carried dust) equally among owned plots.
-func distribute(amount int64) {
+// sharesAt is how many shares of the pool p holds at height h.
+func sharesAt(p *Plot, h int64) int64 {
+	if tendedAt(p, h) {
+		return TendedShares
+	}
+	return WiltedShares
+}
+
+// tendedAt reports whether p was tended within the last period before h.
+func tendedAt(p *Plot, h int64) bool {
+	return p.LastTend > 0 && h-p.LastTend <= PeriodBlocks
+}
+
+// refreshShares brings every owned plot's shares up to date at height h.
+// A plot whose shares change is credited first at its old shares. Dividends
+// only move at a distribution, and this runs before each one, so every
+// distribution is split by the shares each plot holds at that moment.
+func refreshShares(h int64) {
+	for _, p := range wd.plots {
+		if p == nil {
+			continue
+		}
+		if s := sharesAt(p, h); s != p.Shares {
+			creditDividends(p)
+			wd.shares += s - p.Shares
+			p.Shares = s
+		}
+	}
+}
+
+// distribute splits amount (plus any carried dust) among owned plots by
+// their shares at height h.
+func distribute(amount, h int64) {
+	refreshShares(h)
 	total := amount + wd.dust
-	if wd.owned == 0 {
+	if wd.shares == 0 {
 		wd.dust = total
 		return
 	}
-	share := total / int64(wd.owned)
-	wd.accPerPlot += share
-	wd.dust = total - share*int64(wd.owned)
+	per := total / wd.shares
+	wd.accPerPlot += per
+	wd.dust = total - per*wd.shares
+}
+
+// placePlot puts a new holder's plot on the board with its starting shares.
+func placePlot(i int, p *Plot, h int64) {
+	p.Shares = sharesAt(p, h)
+	p.DivSnapshot = wd.accPerPlot
+	wd.plots[i] = p
+	wd.owned++
+	wd.shares += p.Shares
+}
+
+// removePlot takes plot i off the board, crediting what it has earned.
+func removePlot(i int) {
+	p := wd.plots[i]
+	creditDividends(p)
+	wd.shares -= p.Shares
+	wd.plots[i] = nil
+	wd.owned--
+}
+
+// unclaimedOf is what plot p has earned since it was last credited.
+func unclaimedOf(p *Plot) int64 {
+	return (wd.accPerPlot - p.DivSnapshot) * p.Shares
 }
 
 // creditDividends moves a plot's unclaimed dividends to its owner's balance.
 func creditDividends(p *Plot) {
-	pending := wd.accPerPlot - p.DivSnapshot
+	pending := unclaimedOf(p)
 	if pending > 0 {
 		addTo(balances, p.Owner, pending)
 		addTo(wd.earned, p.Owner, pending)
@@ -321,15 +386,13 @@ func settleAll(h int64) {
 		}
 		collected += tax
 		if p.Deposit <= 0 {
-			creditDividends(p)
 			logf("🔨 (%d,%d) foreclosed from %s: deposit ran out", i%Size, i/Size, shortAddr(p.Owner))
 			loseLot(p.Owner)
-			wd.plots[i] = nil
-			wd.owned--
+			removePlot(i)
 		}
 	}
 	wd.totalTax += collected
-	distribute(collected)
+	distribute(collected, h)
 }
 
 func ownedPlot(caller address, i int) (*Plot, error) {
@@ -390,12 +453,10 @@ func buy(caller address, x, y int, newPrice, maxCost, sent, h int64) ([]transfer
 	sales := 0
 	if p == nil {
 		// Land fee goes to everyone already holding a plot.
-		distribute(cost)
+		distribute(cost, h)
 		wd.totalFees += cost
-		wd.owned++
 		logf("🌱 %s claimed (%d,%d) and priced it at %s", shortAddr(caller), x, y, fmtGnot(newPrice))
 	} else {
-		creditDividends(p)
 		out = append(out, transfer{p.Owner, cost + p.Deposit})
 		if profit := cost - p.PaidFor; profit > 0 {
 			addTo(wd.earned, p.Owner, profit)
@@ -403,22 +464,22 @@ func buy(caller address, x, y int, newPrice, maxCost, sent, h int64) ([]transfer
 		sales = p.Sales + 1
 		wd.totalSales++
 		loseLot(p.Owner)
+		removePlot(i)
 		logf("💰 %s bought (%d,%d) from %s for %s", shortAddr(caller), x, y, shortAddr(p.Owner), fmtGnot(cost))
 	}
 	wd.totalVolume += cost
 	gainLot(caller)
 
-	wd.plots[i] = &Plot{
-		Owner:       caller,
-		Price:       newPrice,
-		Deposit:     sent - cost,
-		LastHeight:  h,
-		DivSnapshot: wd.accPerPlot,
-		PaidFor:     cost,
-		Acquired:    h,
-		Sales:       sales,
-		Emoji:       DefaultEmoji,
-	}
+	placePlot(i, &Plot{
+		Owner:      caller,
+		Price:      newPrice,
+		Deposit:    sent - cost,
+		LastHeight: h,
+		PaidFor:    cost,
+		Acquired:   h,
+		Sales:      sales,
+		Emoji:      DefaultEmoji,
+	}, h)
 	return out, nil
 }
 
@@ -486,11 +547,9 @@ func abandon(caller address, x, y int, h int64) ([]transfer, error) {
 	if err != nil {
 		return nil, err
 	}
-	creditDividends(p)
 	refund := p.Deposit
 	loseLot(caller)
-	wd.plots[i] = nil
-	wd.owned--
+	removePlot(i)
 	logf("🚪 %s abandoned (%d,%d)", shortAddr(caller), x, y)
 	if refund <= 0 {
 		return nil, nil
@@ -516,8 +575,10 @@ func decorate(caller address, x, y int, emoji, label string, h int64) error {
 	return nil
 }
 
-// tend is the fast action: the owner works their plot, which grows it.
-// It moves no coins and does not settle tax, so it stays cheap to call often.
+// tend is the fast action: the owner works their plot, which grows it and
+// keeps its full share of the dividend pool for the next period (the shares
+// update at the next distribution). It moves no coins and does not settle
+// tax, so it stays cheap to call often.
 func tend(caller address, x, y int, h int64) error {
 	i, err := index(x, y)
 	if err != nil {
@@ -581,7 +642,7 @@ func pendingFor(addr address) int64 {
 	}
 	for _, p := range worlds[s].plots {
 		if p != nil && p.Owner == addr {
-			total += worlds[s].accPerPlot - p.DivSnapshot
+			total += (worlds[s].accPerPlot - p.DivSnapshot) * p.Shares
 		}
 	}
 	return total

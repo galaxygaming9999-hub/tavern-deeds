@@ -87,8 +87,8 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Every coin of tax and every claim fee pours into the <b>dividend pool</b> by the tavern, and is split equally between the lots that are
-          held. Watch the gold pile up.
+          Every coin of tax and every claim fee pours into the <b>dividend pool</b> by the tavern and is shared between the held lots. A lot
+          tended in the last day holds <b>two shares</b>, a wilted one holds one. Watch the gold pile up.
         </p>
         <p>
           Walk into the <b>Tavern</b> to collect your share. Hold more lots, earn more.
@@ -103,8 +103,8 @@ const STEPS: Step[] = [
       <>
         <p>
           Stand on your lot and press <b>Space</b> (or tap Tend). Your gnome waters it, and the crop grows: sprout, shrub, bloom, then gold at 30 tends.
-          Gold keeps going: golden sheaves stack up at 50, 100, 200, 400 and 800 tends, and the board ranks the best-tended lots. A lot not
-          tended for a day wilts. That's looks only; it never changes the money rules.
+          Gold keeps going: harvest levels never end, each costing 10 tends more than the last, with a title for each. A lot not tended for a
+          day wilts, and <b>a wilted lot earns half a dividend share</b>. One tend a day keeps the full share; tending more only raises your level.
         </p>
         <p>
           Each tend is its own transaction, costing only gas (about 0.013 GNOT). Tap fast: the ticker shows each one confirming and how long the

@@ -1,5 +1,5 @@
 import type { BoardState, PlayerState } from '@/lib/chain'
-import { cropName, fmtGnot, nextGoal, sheaves, shortAddr, tendRank } from '@/lib/econ'
+import { blocksToTime, blocksTillWilt, cropName, fmtGnot, isTended, nextGoal, sharesRule, shortAddr, tendRank } from '@/lib/econ'
 import { TendStatus, type TendState } from './TendStatus'
 import type { Focus } from '@/game/engine'
 import { cn } from '@/lib/utils'
@@ -60,11 +60,17 @@ export function ActionBar({
       const crop = cropName(p.tends)
       const tends = `${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`
       const next = nextGoal(p.tends)
-      const goal = next === null ? 'the finest crop there is' : `${next - p.tends} more to ${sheaves(p.tends) || p.tends >= 30 ? 'the next sheaf' : 'the next stage'}`
+      const goal = `${next - p.tends} more to ${p.tends >= 30 ? 'the next level' : 'the next stage'}`
+      const r = board.rules
+      const share = !sharesRule(r)
+        ? ''
+        : isTended(p, board.height, r)
+          ? ` · full dividend share for ${blocksToTime(blocksTillWilt(p, board.height, r))}`
+          : ' · wilted: half dividend share, tend once to double it'
       title = `Your lot (${focus.x}, ${focus.y}) · ${crop}`
       titleShort = `${crop} · yours`
-      detail = `Priced at ${fmtGnot(p.price)} · ${tends}, ${goal} · #${tendRank(p, board.plots)} in the village by tends.`
-      detailShort = `${tends} · ${goal}`
+      detail = `Priced at ${fmtGnot(p.price)} · ${tends}, ${goal}${share} · #${tendRank(p, board.plots)} by tends.`
+      detailShort = sharesRule(r) && !isTended(p, board.height, r) ? 'Wilted: tend to double your dividends' : `${tends} · ${goal}`
       tendLine = true
       primary = { label: tend?.inFlight ? `Tend · ${tend.inFlight}` : 'Tend', key: 'Space', run: onTend }
       secondary = { label: 'Manage', key: 'E', run: onInteract }

@@ -1,7 +1,7 @@
 package tavern
 
-// migrate.gno moves the village over from realm v2. Gno realms cannot be
-// changed once deployed, so v4 starts empty and the deployer copies every v2
+// migrate.gno moves the village over from the previous realm (v4). Gno realms
+// cannot be changed once deployed, so v5 starts empty and the deployer copies every v4
 // lot in with Import, funding the deposits, then calls Seal. Until Seal the
 // village is closed to players; after it, Import is gone for good.
 
@@ -20,7 +20,7 @@ const Admin address = "g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h"
 // once it is true, and Import can only run while it is false.
 var sealed bool
 
-// importedLot is one v2 lot, parsed and checked, not yet placed.
+// importedLot is one lot from the previous realm, parsed and checked, not yet placed.
 type importedLot struct {
 	i        int
 	owner    address
@@ -135,13 +135,12 @@ func importLots(caller address, data string, sent, h int64) (int, error) {
 	}
 	settleAll(h)
 	for _, l := range lots {
-		wd.plots[l.i] = &Plot{
+		placePlot(l.i, &Plot{
 			Owner: l.owner, Price: l.price, Deposit: l.deposit, LastHeight: h,
-			DivSnapshot: wd.accPerPlot, PaidFor: l.paidFor, TaxPaid: l.taxPaid,
+			PaidFor: l.paidFor, TaxPaid: l.taxPaid,
 			Acquired: l.acquired, Sales: l.sales, Emoji: l.emoji, Label: l.label,
 			Tends: l.tends, LastTend: l.lastTend,
-		}
-		wd.owned++
+		}, h)
 		wd.totalTends += l.tends
 		addCount(tendsBy, l.owner, l.tends)
 		gainLot(l.owner)
@@ -166,4 +165,92 @@ func requireOpen() {
 	if !sealed {
 		panic("the village is moving in from the old realm: back in a few minutes")
 	}
+}
+
+// historyImported is set once ImportHistory has run, so it can run only once.
+var historyImported bool
+
+// importHistory carries the old villages' lifetime record into the current
+// world, so the realm itself reports the village's whole history. It moves no
+// coins and changes no lot or dividend: it only adds to counters that are for
+// show. The format is a header record, then one record per player, all
+// separated by ";":
+//
+//	txCount,totalTax,totalFees,totalVolume,totalSales,totalTends
+//	address,earned,tends
+//
+// Tends here are the ones the imported lots do not already carry (Import
+// counts those), so nothing is counted twice.
+func importHistory(caller address, data string) (int, error) {
+	if caller != Admin {
+		return 0, errors.New("only the deployer can import history")
+	}
+	if sealed {
+		return 0, errors.New("the migration is sealed: no more imports")
+	}
+	if historyImported {
+		return 0, errors.New("history was already imported")
+	}
+	recs := strings.Split(strings.TrimSpace(data), ";")
+	head, err := wholeNumbers(recs[0], 6, "header")
+	if err != nil {
+		return 0, err
+	}
+	type entry struct {
+		addr   address
+		earned int64
+		tends  int
+	}
+	var players []entry
+	for n, rec := range recs[1:] {
+		rec = strings.TrimSpace(rec)
+		if rec == "" {
+			continue
+		}
+		f := strings.Split(rec, ",")
+		if len(f) != 3 {
+			return 0, errors.New(ufmt.Sprintf("player %d: want 3 fields, got %d", n+1, len(f)))
+		}
+		a := address(f[0])
+		if !a.IsValid() {
+			return 0, errors.New(ufmt.Sprintf("player %d: %q is not an address", n+1, f[0]))
+		}
+		nums, err := wholeNumbers(f[1]+","+f[2], 2, ufmt.Sprintf("player %d", n+1))
+		if err != nil {
+			return 0, err
+		}
+		players = append(players, entry{a, nums[0], int(nums[1])})
+	}
+	wd.txCount += int(head[0])
+	wd.totalTax += head[1]
+	wd.totalFees += head[2]
+	wd.totalVolume += head[3]
+	wd.totalSales += int(head[4])
+	wd.totalTends += int(head[5])
+	for _, p := range players {
+		addTo(wd.earned, p.addr, p.earned)
+		if p.tends > 0 {
+			addCount(tendsBy, p.addr, p.tends)
+		}
+	}
+	historyImported = true
+	logf("📜 the village's history moved in: %d past transactions", head[0])
+	return len(players), nil
+}
+
+// wholeNumbers parses want comma-separated non-negative integers.
+func wholeNumbers(rec string, want int, what string) ([]int64, error) {
+	f := strings.Split(strings.TrimSpace(rec), ",")
+	if len(f) != want {
+		return nil, errors.New(ufmt.Sprintf("%s: want %d numbers, got %d", what, want, len(f)))
+	}
+	out := make([]int64, want)
+	for k, s := range f {
+		v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if err != nil || v < 0 {
+			return nil, errors.New(ufmt.Sprintf("%s: field %d is not a whole number", what, k+1))
+		}
+		out[k] = v
+	}
+	return out, nil
 }

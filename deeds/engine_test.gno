@@ -32,7 +32,7 @@ func owes() int64 {
 	var total int64
 	for _, p := range wd.plots {
 		if p != nil {
-			total += p.Deposit + (wd.accPerPlot - p.DivSnapshot)
+			total += p.Deposit + unclaimedOf(p)
 		}
 	}
 	balances.Iterate("", "", func(k string, v any) bool {

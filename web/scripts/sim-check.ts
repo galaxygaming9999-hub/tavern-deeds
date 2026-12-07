@@ -87,5 +87,41 @@ function expectErr(fn: () => unknown, part: string): boolean {
   r.enter(0)
   check('one world at a time', expectErr(() => r.buy(alice, 9, 9, 5 * G, 2 * G, 2 * G, 10), 'one world at a time'))
 }
+{ // TestTendedLotsEarnDouble (shares_test.gno)
+  const r = T.realm()
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
+  r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 10)
+  r.tend(alice, 0, 0, 20)
+  r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, 30)
+  const a = r.pendingFor(alice) - 2 * G
+  const b = r.pendingFor(bob)
+  check('a tended lot earns twice a wilted one', Math.abs(a - 2 * b) <= 1 && b >= 333_333, `${a} vs ${b}`)
+  const h = 20 + T.PERIOD + 1
+  r.settleAll(h)
+  const ba = r.pendingFor(alice), bc = r.pendingFor(carol)
+  r.buy(alice, 3, 0, 5 * G, 2 * G, 2 * G, h)
+  check('a lot wilts after a period', r.pendingFor(alice) - ba === r.pendingFor(carol) - bc)
+}
+{ // TestTendingMoreEarnsNothingExtra
+  const r = T.realm()
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
+  r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 10)
+  r.tend(alice, 0, 0, 11)
+  for (let i = 0; i < 50; i++) r.tend(bob, 1, 0, 12 + i)
+  const ba = r.pendingFor(alice), bb = r.pendingFor(bob)
+  r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, 100)
+  check('fifty tends earn the same share as one', r.pendingFor(alice) - ba === r.pendingFor(bob) - bb)
+}
+{ // TestNewHolderStartsWilted
+  const r = T.realm()
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
+  r.tend(alice, 0, 0, 11)
+  r.buy(bob, 0, 0, 6 * G, 7 * G, 7 * G, 12)
+  const p = r.wd.plots[0]!
+  check('a new holder starts wilted', p.shares === 1 && p.tends === 0)
+  const sum = r.wd.plots.reduce((n, q) => n + (q ? q.shares : 0), 0)
+  check('world shares add up', sum === r.wd.shares)
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed')
 process.exit(failed ? 1 : 0)

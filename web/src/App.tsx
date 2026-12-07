@@ -12,7 +12,8 @@ import { MovePad } from '@/ui/MovePad'
 import { tendStateFor, TEND_RESULT_MS } from '@/ui/TendStatus'
 import { Guide } from '@/ui/Guide'
 import { reducedMotion } from '@/lib/motion'
-import { growthStage, sheaves } from '@/lib/econ'
+import { growthStage, harvestLevel } from '@/lib/econ'
+import { useNotices } from '@/lib/useNotices'
 import { isMusicOn, isMuted, onMusicChange, onMuteChange, setMusic, setMuted, sfx, startMusic } from '@/lib/sound'
 
 const GUIDE_SEEN = 'tavern-deeds:guide-seen'
@@ -23,6 +24,7 @@ const WORLD_FIRST = new Set(['Buy', 'SetPrice', 'TopUp', 'Withdraw', 'Abandon', 
 export default function App() {
   const { session, activateKey, onTx, setEngine } = useChain()
   const { board, player, balance, address, engine, txs, ticker, world, setWorld, worlds } = session
+  useNotices(board, address, player)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tickerRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
@@ -204,7 +206,7 @@ export default function App() {
   useEffect(() => {
     if (!board || !address) return
     const now = new Map<number, number>()
-    for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends) + sheaves(p.tends))
+    for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends) + harvestLevel(p.tends))
     const before = mine.current
     mine.current = { world: board.world, lots: now }
     if (!before || before.world !== board.world) return
@@ -273,7 +275,7 @@ export default function App() {
           <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} seat={player?.seat ?? 0} openWorld={worlds?.open ?? 1} onGoWorld={goWorld} tend={panelTend} />
         )}
         {panel && board && panel.kind === 'tavern' && <TavernPanel board={board} player={player} me={address} act={act} onClose={closePanel} onNeedWallet={openWallet} />}
-        {panel && board && panel.kind === 'board' && <BoardPanel board={board} onClose={closePanel} onGuide={() => setGuideOpen(true)} />}
+        {panel && board && panel.kind === 'board' && <BoardPanel board={board} me={address} onClose={closePanel} onGuide={() => setGuideOpen(true)} />}
         {panel && board && panel.kind === 'pool' && <PoolPanel board={board} onClose={closePanel} />}
       </div>
 

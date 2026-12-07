@@ -19,6 +19,8 @@ export type Plot = {
   lastTend: number
   emoji: string
   label: string
+  /** v5: its shares of the dividend pool (2 tended, 1 wilted) at the last payout. */
+  shares?: number
 }
 
 export type Rules = {
@@ -28,6 +30,9 @@ export type Rules = {
   taxBps: number
   periodBlocks: number
   minDepositPeriods: number
+  /** v5: shares a lot tended within the last period holds, and a wilted one. Absent before v5. */
+  tendedShares?: number
+  wiltedShares?: number
   palette: string[]
 }
 
@@ -57,8 +62,8 @@ export type PlayerState = {
   pending: number
   earned: number
   tends: number
-  /** Dividends still waiting in the old v2 village (claimed there, not here). */
-  legacyPending?: number
+  /** Dividends still waiting in older versions of the village, claimed there. */
+  oldPending?: { realm: string; amount: number }[]
 }
 
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null
@@ -114,22 +119,39 @@ export async function readWorlds(): Promise<WorldsState> {
   return JSON.parse(await render('api/worlds')) as WorldsState
 }
 
+/**
+ * Older versions of the village, newest first. v5 carries their lifetime
+ * record on chain (ImportHistory), but dividends left unclaimed in them can
+ * only be collected there.
+ */
+export const OLD_REALMS: Record<string, string[]> = {
+  'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
+  'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
+}
+
 export async function readPlayer(addr: string): Promise<PlayerState> {
   if (config.demo) return simReads.player(addr)
-  const p = JSON.parse(await render('api/player/' + addr)) as PlayerState
-  if (!carriesHistory()) return p
-  // Earnings, tends and unclaimed dividends from before the move live in v2.
-  try {
-    const old = JSON.parse(await render('api/player/' + addr, LEGACY.from)) as PlayerState
-    return {
-      ...p,
-      earned: p.earned + old.earned,
-      tends: p.tends - (LEGACY.importedTendsBy[addr] ?? 0) + old.tends,
-      legacyPending: old.pending,
+  let p = JSON.parse(await render('api/player/' + addr)) as PlayerState
+  const oldPending: { realm: string; amount: number }[] = []
+  for (const realm of OLD_REALMS[config.realm] ?? []) {
+    try {
+      const old = JSON.parse(await render('api/player/' + addr, realm)) as PlayerState
+      if (old.pending > 0) oldPending.push({ realm, amount: old.pending })
+      // v4 kept v2's record off chain; the app added it back. v5 holds it all.
+      if (carriesHistory() && realm === LEGACY.from) {
+        p = { ...p, earned: p.earned + old.earned, tends: p.tends - (LEGACY.importedTendsBy[addr] ?? 0) + old.tends }
+      }
+    } catch {
+      // an old realm that cannot be read just shows no old dividends
     }
-  } catch {
-    return p
   }
+  return { ...p, oldPending }
+}
+
+/** One address's lifetime earnings, from the realm alone (for leaderboards). */
+export async function readEarned(addr: string): Promise<number> {
+  if (config.demo) return simReads.player(addr).earned
+  return (JSON.parse(await render('api/player/' + addr)) as PlayerState).earned
 }
 
 export async function readBalance(addr: string): Promise<number> {
