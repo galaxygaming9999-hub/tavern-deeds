@@ -278,7 +278,7 @@ export default function App() {
       </div>
 
       {/* bottom: action bar and transaction feed */}
-      <div className={`pointer-events-none absolute inset-x-3 bottom-3 items-end justify-center gap-3 ${panel ? 'hidden sm:flex' : 'flex'}`}>
+      <div className={`pointer-events-none absolute inset-x-3 bottom-3 items-end justify-center gap-3 ${panel && (samePlace(panel, focus) || !focus) ? 'hidden' : panel ? 'hidden sm:flex' : 'flex'}`}>
         <ActionBar
           focus={focus}
           board={board}
@@ -332,4 +332,10 @@ export default function App() {
       <Toaster position="top-center" />
     </main>
   )
+}
+
+/** Whether the open panel is about the spot the gnome is standing on, so the action bar would only repeat it. */
+function samePlace(a: Focus, b: Focus): boolean {
+  if (!a || !b || a.kind !== b.kind) return false
+  return a.kind === 'plot' && b.kind === 'plot' ? a.x === b.x && a.y === b.y : true
 }

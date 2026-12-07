@@ -8,50 +8,77 @@ function secs(t: TrackedTx) {
   return ((t.doneAt ?? Date.now()) - t.sentAt) / 1000
 }
 
-/** Your recent transactions, newest first, with their status and confirm time. */
+/** How long a finished move stays in the feed. Failures stay longer, so they can be read. */
+const SHOW_OK_MS = 5000
+const SHOW_FAIL_MS = 12000
+const MAX_ROWS = 3
+
+type Row = { t: TrackedTx; count: number }
+
+/**
+ * Your moves in flight and just finished, newest first. Finished moves fade out
+ * after a few seconds (the ticker keeps the totals), and a run of taps on the
+ * same thing, like tending one lot, shows as one row with a count.
+ */
 export function TxFeed({ txs }: { txs: TrackedTx[] }) {
   const [, force] = useState(0)
-  const live = txs.some((t) => t.status === 'pending' || t.status === 'signing')
+  const now = Date.now()
+  const recent = txs.filter((t) => {
+    if (t.status === 'pending' || t.status === 'signing') return true
+    const age = now - (t.doneAt ?? t.sentAt)
+    return age < (t.status === 'failed' ? SHOW_FAIL_MS : SHOW_OK_MS)
+  })
+  const live = recent.some((t) => t.status === 'pending' || t.status === 'signing')
   useEffect(() => {
-    if (!live) return
-    const id = setInterval(() => force((n) => n + 1), 200)
+    if (recent.length === 0) return
+    const id = setInterval(() => force((n) => n + 1), live ? 200 : 1000)
     return () => clearInterval(id)
-  }, [live])
-  const shown = txs.slice(0, 6)
+  }, [recent.length, live])
+
+  const rows: Row[] = []
+  for (const t of recent) {
+    const last = rows[rows.length - 1]
+    // merge a run of the same move; a failure always gets its own row
+    if (last && last.t.label === t.label && t.status !== 'failed' && last.t.status !== 'failed') last.count++
+    else rows.push({ t, count: 1 })
+  }
+  const shown = rows.slice(0, MAX_ROWS)
   if (shown.length === 0) return null
   return (
-    <ol className="pointer-events-auto flex w-[300px] flex-col gap-1.5" aria-label="Your transactions" aria-live="polite">
-      {shown.map((t) => (
+    <ol className="pointer-events-auto flex w-[280px] flex-col gap-1.5" aria-label="Your transactions" aria-live="polite">
+      {shown.map(({ t, count }) => (
         <li
           key={t.id}
           className={cn(
-            'board-panel flex items-center gap-2.5 rounded-md px-3 py-2 text-[12.5px]',
+            'board-panel flex items-center gap-2.5 rounded-md px-3 py-1.5 text-[12px] animate-in fade-in slide-in-from-right-2 motion-reduce:animate-none',
             t.status === 'failed' && 'border-[#8a3a30]',
           )}
         >
           <span
             className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-[3px]',
+              'grid size-5 shrink-0 place-items-center rounded-[3px]',
               t.status === 'confirmed' && 'bg-moss/20 text-moss',
               t.status === 'failed' && 'bg-destructive/20 text-destructive',
               (t.status === 'pending' || t.status === 'signing') && 'bg-amber/15 text-amber',
             )}
           >
             {t.status === 'confirmed' ? (
-              <Check className="size-3.5" />
+              <Check className="size-3" />
             ) : t.status === 'failed' ? (
-              <X className="size-3.5" />
+              <X className="size-3" />
             ) : (
-              <Loader2 className="size-3.5 animate-spin" />
+              <Loader2 className="size-3 animate-spin" />
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-foreground">{t.label}</span>
+            <span className="block truncate text-foreground">
+              {t.label}
+              {count > 1 && <span className="ml-1.5 text-amber">×{count}</span>}
+            </span>
             <span className={cn('block truncate', t.status === 'failed' ? 'text-[#ff9a8f]' : 'text-muted-foreground')}>
               {t.status === 'signing' && 'Signing…'}
               {t.status === 'pending' && `Waiting for a block · ${secs(t).toFixed(1)}s`}
-              {t.status === 'confirmed' &&
-                `Block #${t.height?.toLocaleString()} · ${secs(t).toFixed(1)}s${t.gasUsed ? ` · ${(t.gasUsed / 1e6).toFixed(2)}M gas` : ''}`}
+              {t.status === 'confirmed' && `Block #${t.height?.toLocaleString()} · ${secs(t).toFixed(1)}s`}
               {t.status === 'failed' && (t.error ?? 'Failed')}
             </span>
           </span>

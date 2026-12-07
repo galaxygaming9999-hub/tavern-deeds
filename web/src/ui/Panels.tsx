@@ -43,7 +43,7 @@ export function Sheet({ title, onClose, children }: { title: ReactNode; onClose:
   }, [onClose])
   return (
     <aside
-      className="board-panel pointer-events-auto flex max-h-[calc(100dvh-11.75rem)] sm:max-h-[calc(100dvh-12rem)] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-md"
+      className="board-panel pointer-events-auto flex animate-in fade-in slide-in-from-right-4 duration-200 motion-reduce:animate-none max-h-[calc(100dvh-11.75rem)] sm:max-h-[calc(100dvh-12rem)] w-[min(380px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-md"
       aria-label={typeof title === 'string' ? title : 'Details'}
     >
       <header className="flex items-center gap-2 border-b border-[#5a4128] px-4 py-3">
