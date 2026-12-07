@@ -253,6 +253,7 @@ export function drawOwnedPlot(
   wilted: boolean,
   mine: boolean,
   t: number,
+  sheafCount = 0,
 ) {
   // tilled soil with furrows
   box(ctx, x + 0.05, y + 0.05, 0, 0.9, 0.9, 0.07, C.soil)
@@ -279,6 +280,12 @@ export function drawOwnedPlot(
   ctx.closePath()
   ctx.stroke()
   drawCrop(ctx, x, y, stage, wilted, t)
+  // harvest sheaves past Golden, in a row along the lot's right edge
+  for (let i = 0; i < sheafCount; i++) {
+    const sy = y + 0.14 + i * 0.15
+    box(ctx, x + 0.78, sy, 0.07, 0.12, 0.11, 0.16, wilted ? '#9a8a4a' : C.gold, { top: 1.1 })
+    box(ctx, x + 0.79, sy + 0.01, 0.23, 0.1, 0.09, 0.03, wilted ? '#a89a5a' : C.goldHi)
+  }
   if (mine) {
     // a warm outline marks your own plots
     ctx.strokeStyle = 'rgba(255,181,71,0.75)'

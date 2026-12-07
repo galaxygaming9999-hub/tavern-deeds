@@ -1,5 +1,6 @@
 import type { BoardState, PlayerState } from '@/lib/chain'
-import { fmtGnot, growthStage, shortAddr, STAGE_NAMES } from '@/lib/econ'
+import { cropName, fmtGnot, nextGoal, sheaves, shortAddr, tendRank } from '@/lib/econ'
+import { TendStatus, type TendState } from './TendStatus'
 import type { Focus } from '@/game/engine'
 import { cn } from '@/lib/utils'
 import { Pix } from './Pix'
@@ -25,6 +26,7 @@ export function ActionBar({
   onTend,
   onWallet,
   onFindLot,
+  tend,
 }: {
   focus: Focus
   board: BoardState | null
@@ -34,15 +36,17 @@ export function ActionBar({
   onTend: () => void
   onWallet: () => void
   onFindLot: () => void
+  tend?: TendState
 }) {
   let title = 'Walk the village'
   let detail = 'WASD or arrow keys to walk · click a lot to go there · drag to look around'
   // phones get a shorter line so the bar stays two lines tall
   let titleShort: string | null = null
-  let detailShort: string | null = 'Tap a lot to walk there · drag to look around'
+  let detailShort: string | null = 'Steer with the stick or tap a lot · drag to look around'
   const myLots = board && me ? board.plots.filter((q) => q.owner === me).length : 0
   let primary: { label: string; key: string; run: () => void } | null = null
   let secondary: { label: string; key: string; run: () => void } | null = null
+  let tendLine = false
 
   if (focus?.kind === 'plot' && board) {
     const p = board.plots.find((q) => q.x === focus.x && q.y === focus.y)
@@ -53,13 +57,16 @@ export function ActionBar({
       detailShort = `Claim it for ${fmtGnot(board.rules.minPrice)} and name your price.`
       primary = { label: 'Claim this lot', key: 'E', run: onInteract }
     } else if (p.owner === me) {
-      const stage = STAGE_NAMES[growthStage(p.tends)]
+      const crop = cropName(p.tends)
       const tends = `${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`
-      title = `Your lot (${focus.x}, ${focus.y}) · ${stage}`
-      titleShort = `${stage} · yours`
-      detail = `Priced at ${fmtGnot(p.price)} · tended ${p.tends === 1 ? 'once' : `${p.tends} times`}. Each tend is one transaction.`
-      detailShort = `${fmtGnot(p.price)} · ${tends}`
-      primary = { label: 'Tend', key: 'Space', run: onTend }
+      const next = nextGoal(p.tends)
+      const goal = next === null ? 'the finest crop there is' : `${next - p.tends} more to ${sheaves(p.tends) || p.tends >= 30 ? 'the next sheaf' : 'the next stage'}`
+      title = `Your lot (${focus.x}, ${focus.y}) · ${crop}`
+      titleShort = `${crop} · yours`
+      detail = `Priced at ${fmtGnot(p.price)} · ${tends}, ${goal} · #${tendRank(p, board.plots)} in the village by tends.`
+      detailShort = `${tends} · ${goal}`
+      tendLine = true
+      primary = { label: tend?.inFlight ? `Tend · ${tend.inFlight}` : 'Tend', key: 'Space', run: onTend }
       secondary = { label: 'Manage', key: 'E', run: onInteract }
     } else {
       title = `${p.label || `Lot (${focus.x}, ${focus.y})`} · ${shortAddr(p.owner)}`
@@ -110,10 +117,14 @@ export function ActionBar({
             <Pix>{title}</Pix>
           </span>
         </div>
-        <div className="text-[12.5px] leading-snug text-muted-foreground">
-          <span className="sm:hidden">{detailShort ?? detail}</span>
-          <span className="hidden sm:inline">{detail}</span>
-        </div>
+        {tendLine && tend && (tend.inFlight > 0 || tend.last) ? (
+          <TendStatus s={tend} />
+        ) : (
+          <div className="text-[12.5px] leading-snug text-muted-foreground">
+            <span className="sm:hidden">{detailShort ?? detail}</span>
+            <span className="hidden sm:inline">{detail}</span>
+          </div>
+        )}
       </div>
       {secondary && (
         <button

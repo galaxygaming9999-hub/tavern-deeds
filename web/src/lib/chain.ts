@@ -217,7 +217,7 @@ export type BlockInfo = {
   height: number
   time: number // ms since epoch
   txHashes: string[] // uppercase hex sha256 of each raw tx
-  results: { error: string | null; gasUsed: number }[]
+  results: { error: string | null; rawError?: string; gasUsed: number }[]
 }
 
 export async function blockInfo(height: number): Promise<BlockInfo> {
@@ -234,6 +234,7 @@ export async function blockInfo(height: number): Promise<BlockInfo> {
     }>('block_results', { height: String(height) })
     results = (r.results.deliver_tx ?? []).map((d) => ({
       error: d.ResponseBase.Error ? readLog(d.ResponseBase.Log) : null,
+      rawError: d.ResponseBase.Error ? d.ResponseBase.Log : undefined,
       gasUsed: Number(d.GasUsed),
     }))
   }
@@ -252,7 +253,18 @@ export async function hashTxBytes(raw: Uint8Array): Promise<string> {
 
 // Realm panics arrive inside a long VM log. Pull out the readable message.
 export function readLog(log: string): string {
+  const plain = plainError(log)
+  if (plain) return plain
   const m = /panic: ([^\n]+)/.exec(log) ?? /msg:\s*"?([^"\n]+)/.exec(log)
   const msg = (m ? m[1] : log.split('\n')[0]).trim()
   return msg.length > 160 ? msg.slice(0, 157) + '…' : msg
+}
+
+/** Chain errors a player cannot act on as written, said the way they can. */
+function plainError(log: string): string | null {
+  if (/out of gas|gas used \(\d+\) exceeds/i.test(log))
+    return 'It ran out of gas, so the chain dropped it. The game has raised its gas budget: tap again.'
+  if (/insufficient (funds|coins)/i.test(log)) return 'Not enough GNOT in your game wallet to pay for gas.'
+  if (/sequence/i.test(log)) return 'Two moves went out of step; the game has resynced. Tap again.'
+  return null
 }

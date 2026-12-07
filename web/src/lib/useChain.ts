@@ -205,7 +205,7 @@ export function useChain() {
                   ours = true
                   const r = info.results[i]
                   if (r?.gasUsed) engine?.learn(tx.method, r.gasUsed)
-                  if (r?.error) engine?.learnFromError(tx.method, r.error)
+                  if (r?.error) engine?.learnFromError(tx.method, r.rawError ?? r.error)
                   upsert({
                     ...tx,
                     status: r?.error ? 'failed' : 'confirmed',

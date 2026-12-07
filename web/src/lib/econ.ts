@@ -60,6 +60,33 @@ export function growthStage(tends: number): number {
 export const STAGE_NAMES = ['Bare soil', 'Sprout', 'Shrub', 'In bloom', 'Golden']
 export const STAGE_NEXT = [1, 3, 10, 30, Infinity]
 
+/**
+ * Past Golden, a crop keeps going: each of these tend counts stacks one golden
+ * sheaf on the lot. Display only, read from the tends the realm already counts.
+ */
+export const SHEAF_AT = [50, 100, 200, 400, 800]
+
+export function sheaves(tends: number): number {
+  return SHEAF_AT.filter((n) => tends >= n).length
+}
+
+/** The next tend count that changes how the lot looks, or null at the very top. */
+export function nextGoal(tends: number): number | null {
+  for (const n of [...STAGE_NEXT.filter(Number.isFinite), ...SHEAF_AT]) if (tends < n) return n
+  return null
+}
+
+/** Stage name, plus sheaves once Golden: "Golden · 2 sheaves". */
+export function cropName(tends: number): string {
+  const s = sheaves(tends)
+  return STAGE_NAMES[growthStage(tends)] + (s ? ` · ${s} ${s === 1 ? 'sheaf' : 'sheaves'}` : '')
+}
+
+/** How the lot ranks by tends in its world: 1 is the best-tended. */
+export function tendRank(p: Plot, plots: Plot[]): number {
+  return 1 + plots.filter((q) => q.tends > p.tends).length
+}
+
 /** A plot not tended for a day wilts (looks only; it has no effect on the rules). */
 export function isWilted(p: Plot, height: number, r: Rules): boolean {
   return p.tends > 0 && height - p.lastTend > r.periodBlocks

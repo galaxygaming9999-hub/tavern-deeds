@@ -4,7 +4,11 @@ import type { BoardState, Plot, PlayerState } from '@/lib/chain'
 import {
   blocksLeft,
   blocksToTime,
+  cropName,
   fmtGnot,
+  nextGoal,
+  SHEAF_AT,
+  tendRank,
   growthStage,
   HAT_NAMES,
   hatIndex,
@@ -13,7 +17,6 @@ import {
   parseGnot,
   periodTax,
   shortAddr,
-  STAGE_NAMES,
   STAGE_NEXT,
   taxPct,
 } from '@/lib/econ'
@@ -25,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { HatSwatch } from './Hud'
 import { cn } from '@/lib/utils'
 import { Pix } from './Pix'
+import { TendStatus, type TendState } from './TendStatus'
 
 /** realm: call another realm than config.realm (the old village's Claim). */
 export type ActOpts = { label: string; send?: number; plot?: { x: number; y: number; world?: number }; realm?: string }
@@ -151,6 +155,7 @@ export function PlotPanel({
   seat = 0,
   openWorld = 1,
   onGoWorld,
+  tend,
 }: {
   x: number
   y: number
@@ -163,6 +168,7 @@ export function PlotPanel({
   seat?: number
   openWorld?: number
   onGoWorld?: (w: number) => void
+  tend?: TendState
 }) {
   const p = board.plots.find((q) => q.x === x && q.y === y)
   const seats = { seat, openWorld, onGoWorld }
@@ -178,7 +184,7 @@ export function PlotPanel({
           <BuyForm x={x} y={y} board={board} cost={p.price} me={me} balance={balance} act={act} onNeedWallet={onNeedWallet} owned={p} {...seats} />
         </div>
       )}
-      {p && p.owner === me && <OwnerTools p={p} board={board} act={act} />}
+      {p && p.owner === me && <OwnerTools p={p} board={board} act={act} tend={tend} />}
     </Sheet>
   )
 }
@@ -200,7 +206,6 @@ function OwnerLine({ p }: { p: Plot }) {
 
 function PlotStats({ p, board }: { p: Plot; board: BoardState }) {
   const r = board.rules
-  const stage = growthStage(p.tends)
   const wilted = isWilted(p, board.height, r)
   return (
     <Rows
@@ -208,7 +213,7 @@ function PlotStats({ p, board }: { p: Plot; board: BoardState }) {
         ['Price', <b className="tabular font-bold text-gold">{fmtGnot(p.price)}</b>],
         ['Tax per day', fmtGnot(periodTax(p.price, r))],
         ['Deposit left', `${fmtGnot(p.deposit)} (~${blocksToTime(blocksLeft(p, r))})`],
-        ['Crop', `${STAGE_NAMES[stage]}${wilted ? ', wilting' : ''} · ${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`],
+        ['Crop', `${cropName(p.tends)}${wilted ? ', wilting' : ''} · ${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`],
         ['Paid for it', fmtGnot(p.paidFor)],
         ['Tax paid so far', fmtGnot(p.taxPaid)],
         ['Unclaimed dividends', fmtGnot(p.unclaimed)],
@@ -332,7 +337,7 @@ function BuyForm({
   )
 }
 
-function OwnerTools({ p, board, act }: { p: Plot; board: BoardState; act: Act }) {
+function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: Act; tend?: TendState }) {
   const r = board.rules
   const x = p.x
   const y = p.y
@@ -344,20 +349,34 @@ function OwnerTools({ p, board, act }: { p: Plot; board: BoardState; act: Act })
   const [label, setLabel] = useState(p.label)
   const [sure, setSure] = useState(false)
   const loc = { x, y }
-  const next = STAGE_NEXT[stage]
+  const next = nextGoal(p.tends)
+  const from = [0, ...STAGE_NEXT.filter(Number.isFinite), ...SHEAF_AT].filter((n) => n <= p.tends).pop() ?? 0
+  const golden = stage >= 4
+  const rank = tendRank(p, board.plots)
   return (
     <div className="grid gap-5">
       <div className="rounded-[4px] bg-black/25 p-3">
-        <div className="flex items-baseline justify-between">
-          <span className="text-[15px] font-extrabold text-foreground">{STAGE_NAMES[stage]}</span>
-          <span className="tabular text-xs text-muted-foreground">{Number.isFinite(next) ? `${next - p.tends} ${next - p.tends === 1 ? 'tend' : 'tends'} to the next stage` : 'Fully grown'}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[15px] font-extrabold text-foreground">{cropName(p.tends)}</span>
+          <span className="tabular text-right text-xs text-muted-foreground">
+            {next === null ? 'The finest crop there is' : `${next - p.tends} ${next - p.tends === 1 ? 'tend' : 'tends'} to ${golden ? 'the next sheaf' : 'the next stage'}`}
+          </span>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-[2px] bg-black/40">
-          <div className="h-full bg-moss transition-all" style={{ width: `${Number.isFinite(next) ? Math.min(100, (p.tends / next) * 100) : 100}%` }} />
+          <div className={`h-full transition-all ${golden ? 'bg-amber' : 'bg-moss'}`} style={{ width: `${next === null ? 100 : Math.min(100, ((p.tends - from) / (next - from)) * 100)}%` }} />
         </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {golden
+            ? `Golden crops keep growing: a sheaf at ${SHEAF_AT.join(', ')} tends. `
+            : stage === 3
+              ? 'Golden at 30 tends, then sheaves of harvest. '
+              : ''}
+          #{rank} of {board.plots.length} lots in this world by tends.
+        </p>
         <GoldButton className="mt-3" onClick={() => act('Tend', [String(x), String(y)], { label: `Tend lot (${x}, ${y})`, plot: loc })}>
-          Tend <span className="hidden sm:inline">(Space)</span>
+          {tend?.inFlight ? `Tend · ${tend.inFlight} sending` : 'Tend'} <span className="hidden sm:inline">(Space)</span>
         </GoldButton>
+        {tend && <TendStatus s={tend} className="mt-2" />}
         <p className="mt-2 text-xs text-muted-foreground">Gas only, no coins. Tap as fast as you like: each tap is its own transaction.</p>
       </div>
       <PlotStats p={p} board={board} />

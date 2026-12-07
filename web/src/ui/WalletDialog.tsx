@@ -227,7 +227,14 @@ export function WalletDialog({
               >
                 Copy address and open the faucet <ExternalLink className="size-3.5" />
               </a>
-              <p className="text-xs text-muted-foreground">You need about 2 GNOT to claim a lot with a few days of deposit, plus a little for gas. A tend costs under 0.01 GNOT.</p>
+              <p className="text-xs text-muted-foreground">
+                <b className="text-foreground">One faucet visit is enough.</b> Ask for at least 3 GNOT: a lot costs about 1.3 GNOT to claim, and a
+                tend about 0.013 GNOT of gas, so 3 GNOT is a lot plus over 100 tends.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                The faucet is run by the Gno testnet, not this game. If its captcha fails, reload the faucet page and try once more; your address
+                is still copied.
+              </p>
               {!balance && (
                 <a href={demoURL()} className="text-[13px] font-bold text-amber underline-offset-2 hover:underline">
                   No testnet GNOT yet? Try the demo first

@@ -8,9 +8,11 @@ import { ChainTicker, MapControls, WalletChip, WorldSwitcher } from '@/ui/Hud'
 import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act, type ActOpts } from '@/ui/Panels'
 import { ChipLayer, TxFeed, type Chip } from '@/ui/TxFeed'
 import { WalletDialog } from '@/ui/WalletDialog'
+import { MovePad } from '@/ui/MovePad'
+import { tendStateFor, TEND_RESULT_MS } from '@/ui/TendStatus'
 import { Guide } from '@/ui/Guide'
 import { reducedMotion } from '@/lib/motion'
-import { growthStage } from '@/lib/econ'
+import { growthStage, sheaves } from '@/lib/econ'
 import { isMusicOn, isMuted, onMusicChange, onMuteChange, setMusic, setMuted, sfx, startMusic } from '@/lib/sound'
 
 const GUIDE_SEEN = 'tavern-deeds:guide-seen'
@@ -202,7 +204,7 @@ export default function App() {
   useEffect(() => {
     if (!board || !address) return
     const now = new Map<number, number>()
-    for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends))
+    for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends) + sheaves(p.tends))
     const before = mine.current
     mine.current = { world: board.world, lots: now }
     if (!before || before.world !== board.world) return
@@ -220,6 +222,15 @@ export default function App() {
       toast.warning('You lost a lot: someone bought it at your price, or its deposit ran out. The coins are in your wallet.')
     } else if (grew) sfx.grew()
   }, [board, address])
+
+  // re-render once a tend's result has had its moment on screen
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const t = setTimeout(() => bump((n) => n + 1), TEND_RESULT_MS + 100)
+    return () => clearTimeout(t)
+  }, [txs])
+  const focusTend = focus?.kind === 'plot' ? tendStateFor(txs, focus.x, focus.y, world) : undefined
+  const panelTend = panel?.kind === 'plot' ? tendStateFor(txs, panel.x, panel.y, world) : undefined
 
   const closePanel = useCallback(() => setPanel(null), [])
   const goWorld = useCallback(
@@ -259,7 +270,7 @@ export default function App() {
       {/* right: panel */}
       <div className="pointer-events-none absolute top-[10.75rem] right-3 sm:top-[6.25rem]">
         {panel && board && panel.kind === 'plot' && (
-          <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} seat={player?.seat ?? 0} openWorld={worlds?.open ?? 1} onGoWorld={goWorld} />
+          <PlotPanel key={`${panel.x}-${panel.y}`} x={panel.x} y={panel.y} board={board} me={address} balance={balance} act={act} onClose={closePanel} onNeedWallet={openWallet} seat={player?.seat ?? 0} openWorld={worlds?.open ?? 1} onGoWorld={goWorld} tend={panelTend} />
         )}
         {panel && board && panel.kind === 'tavern' && <TavernPanel board={board} player={player} me={address} act={act} onClose={closePanel} onNeedWallet={openWallet} />}
         {panel && board && panel.kind === 'board' && <BoardPanel board={board} onClose={closePanel} onGuide={() => setGuideOpen(true)} />}
@@ -277,9 +288,16 @@ export default function App() {
           onTend={() => gameRef.current?.tendHere()}
           onWallet={openWallet}
           onFindLot={() => gameRef.current?.goToNearestEmpty()}
+          tend={focusTend}
         />
       </div>
       <div className="pointer-events-none absolute right-3 bottom-24 hidden lg:block">{!panel && <TxFeed txs={txs} />}</div>
+      {/* touch screens: a joystick above the action bar */}
+      {!panel && (
+        <div className="pointer-events-none absolute right-4 bottom-[6.75rem] hidden pointer-coarse:block">
+          <MovePad onStick={(v) => gameRef.current?.setStick(v)} />
+        </div>
+      )}
 
       {!board && (
         <div className="board-panel absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md px-5 py-4 text-center">

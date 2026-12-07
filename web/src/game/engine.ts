@@ -1,5 +1,5 @@
 import type { BoardState, Plot } from '@/lib/chain'
-import { growthStage, HATS, hatIndex, isWilted, shortAddr } from '@/lib/econ'
+import { growthStage, HATS, hatIndex, isWilted, sheaves, shortAddr } from '@/lib/econ'
 import { reducedMotion } from '@/lib/motion'
 import {
   BOARD,
@@ -170,6 +170,17 @@ export class Game {
     this.keys.clear()
   }
 
+  /** The on-screen joystick, in screen terms: x right, y down, length 0 to 1. */
+  private stick: { x: number; y: number } | null = null
+
+  setStick(v: { x: number; y: number } | null) {
+    this.stick = v && Math.hypot(v.x, v.y) > 0.15 ? v : null
+    if (this.stick) {
+      this.target = null
+      this.cam.follow = true
+    }
+  }
+
   pointerDown(cx: number, cy: number) {
     this.drag = { sx: cx, sy: cy, cx: this.cam.x, cy: this.cam.y, moved: false }
   }
@@ -314,6 +325,13 @@ export class Game {
       mx += DIRS[k][0]
       my += DIRS[k][1]
     }
+    // the joystick pushes in screen directions: right is world (1,-1), down is (1,1)
+    let pace = 1
+    if (this.stick && !mx && !my) {
+      mx = this.stick.x + this.stick.y
+      my = -this.stick.x + this.stick.y
+      pace = Math.min(1, 0.35 + Math.hypot(this.stick.x, this.stick.y) * 0.75)
+    }
     if (mx || my) {
       this.pendingInteract = null
       this.target = null
@@ -341,8 +359,8 @@ export class Game {
     const len = Math.hypot(mx, my)
     this.player.walking = len > 0
     if (len > 0) {
-      const vx = (mx / len) * SPEED * dt
-      const vy = (my / len) * SPEED * dt
+      const vx = (mx / len) * SPEED * pace * dt
+      const vy = (my / len) * SPEED * pace * dt
       const p = this.player
       let moved = false
       if (walkable(p.x + vx, p.y + vy)) {
@@ -605,7 +623,8 @@ export class Game {
         const stage = growthStage(p.tends)
         const wilted = isWilted(p, height, b.rules)
         const mine = p.owner === this.me
-        items.push({ depth: wx + wy + 0.5, draw: (ctx) => drawOwnedPlot(ctx, wx, wy, hat, stage, wilted, mine, this.t) })
+        const sh = sheaves(p.tends)
+        items.push({ depth: wx + wy + 0.5, draw: (ctx) => drawOwnedPlot(ctx, wx, wy, hat, stage, wilted, mine, this.t, sh) })
       }
     }
 

@@ -102,11 +102,12 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          Stand on your lot and press <b>Space</b> (or tap Tend). Your gnome waters it, and the crop grows: sprout, shrub, bloom, then gold. A lot not
+          Stand on your lot and press <b>Space</b> (or tap Tend). Your gnome waters it, and the crop grows: sprout, shrub, bloom, then gold at 30 tends.
+          Gold keeps going: golden sheaves stack up at 50, 100, 200, 400 and 800 tends, and the board ranks the best-tended lots. A lot not
           tended for a day wilts. That's looks only; it never changes the money rules.
         </p>
         <p>
-          Each tend is its own transaction, costing only gas (under 0.01 GNOT). Tap fast: the ticker shows each one confirming and how long the
+          Each tend is its own transaction, costing only gas (about 0.013 GNOT). Tap fast: the ticker shows each one confirming and how long the
           chain took. <b>It's a live benchmark of Gno.land.</b>
         </p>
       </>
