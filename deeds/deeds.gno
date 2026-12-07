@@ -24,6 +24,7 @@ import (
 // if its owner raises the price first, the buy fails and nothing is spent.
 func Buy(cur realm, world, x, y int, newPrice, maxCost int64) {
 	caller := userCaller(cur)
+	requireOpen()
 	must(enter(world - 1))
 	out, err := buy(caller, x, y, newPrice, maxCost, sentUgnot(), runtime.ChainHeight())
 	must(err)
@@ -37,6 +38,7 @@ func Buy(cur realm, world, x, y int, newPrice, maxCost int64) {
 // buyers but costs more tax.
 func SetPrice(cur realm, world, x, y int, newPrice int64) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	requireNoSend()
 	must(setPrice(caller, x, y, newPrice, runtime.ChainHeight()))
@@ -48,6 +50,7 @@ func SetPrice(cur realm, world, x, y int, newPrice int64) {
 // TopUp adds the sent ugnot to a plot's tax deposit.
 func TopUp(cur realm, world, x, y int) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	must(topUp(caller, x, y, sentUgnot(), runtime.ChainHeight()))
 	wd.txCount++
@@ -56,6 +59,7 @@ func TopUp(cur realm, world, x, y int) {
 // Withdraw takes part of a plot's deposit back.
 func Withdraw(cur realm, world, x, y int, amount int64) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	requireNoSend()
 	out, err := withdraw(caller, x, y, amount, runtime.ChainHeight())
@@ -67,6 +71,7 @@ func Withdraw(cur realm, world, x, y int, amount int64) {
 // Abandon gives up a plot and refunds its remaining deposit.
 func Abandon(cur realm, world, x, y int) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	requireNoSend()
 	out, err := abandon(caller, x, y, runtime.ChainHeight())
@@ -78,6 +83,7 @@ func Abandon(cur realm, world, x, y int) {
 // Decorate sets the emoji and short label shown on a plot you own.
 func Decorate(cur realm, world, x, y int, emoji, label string) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	requireNoSend()
 	must(decorate(caller, x, y, emoji, label, runtime.ChainHeight()))
@@ -88,6 +94,7 @@ func Decorate(cur realm, world, x, y int, emoji, label string) {
 // no coins. This is the fast, tap-friendly action.
 func Tend(cur realm, world, x, y int) {
 	caller := userCaller(cur)
+	requireOpen()
 	mustView(world)
 	requireNoSend()
 	must(tend(caller, x, y, runtime.ChainHeight()))
@@ -97,6 +104,7 @@ func Tend(cur realm, world, x, y int) {
 // Claim pays out all the dividends you have earned, in every world.
 func Claim(cur realm) {
 	caller := userCaller(cur)
+	requireOpen()
 	requireNoSend()
 	seated := seatOf(caller) >= 0
 	out, err := claim(caller, runtime.ChainHeight())
@@ -112,10 +120,34 @@ func Claim(cur realm) {
 // Anyone may call it; it moves no coins.
 func Poke(cur realm, world int) {
 	userCaller(cur)
+	requireOpen()
 	requireNoSend()
 	mustView(world)
 	settleAll(runtime.ChainHeight())
 	wd.txCount++
+}
+
+// Import copies lots from the old v2 village into world 1 (deployer only,
+// before Seal). Send exactly the sum of the deposits. See migrate.gno.
+func Import(cur realm, lots string) {
+	caller := userCaller(cur)
+	must(enter(0))
+	n, err := importLots(caller, lots, sentUgnot(), runtime.ChainHeight())
+	must(err)
+	chain.Emit("Import", "lots", ufmt.Sprintf("%d", n))
+}
+
+// Seal ends the migration and opens the village to players. It cannot be undone.
+func Seal(cur realm) {
+	caller := userCaller(cur)
+	requireNoSend()
+	must(seal(caller))
+	chain.Emit("Seal")
+}
+
+// Open reports whether the migration is sealed and the village is playable.
+func Open() bool {
+	return sealed
 }
 
 // ---- read-only getters for other realms and clients ----

@@ -120,7 +120,7 @@ A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through bo
 
 | | |
 |---|---|
-| Realm tests | 24 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Realm tests | 26 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
 | Package tests | 13 tests for the harberger package, plus the parity test against the realm's engine (400 actions, about 300 of them successful moves) |
 | Solvency | `TestSolvencyUnderChurn` runs 300 mixed actions and checks after every step that the realm holds exactly what it owes |
 | Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
@@ -167,14 +167,14 @@ cd gno
 make install          # installs gno, gnokey and gnodev
 ```
 
-**Realm tests** (24 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
+**Realm tests** (26 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
 
 ```sh
 cd deeds
 gno test -v .
 ```
 
-On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3` (and `harberger/` to `gno/examples/gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`) and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3` from `gno/examples`.
+On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4` (and `harberger/` to `gno/examples/gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`) and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4` from `gno/examples`.
 
 **Local chain with the realm loaded** (gnoweb on http://localhost:8888, RPC on 26657):
 
@@ -207,13 +207,15 @@ Use throwaway keys only.
 ```sh
 gnokey maketx addpkg \
   -pkgdir ./deeds \
-  -pkgpath gno.land/r/<your-address>/village/tavern/v3 \
+  -pkgpath gno.land/r/<your-address>/village/tavern/v4 \
   -gas-fee 1000000ugnot -gas-wanted 250000000 \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
   <your-key-name>
 ```
 
-Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the village. Deploy a copy of `deeds/` without the `_test.gno` files: they are not needed on chain and storage costs 100 ugnot a byte (about 18.5 GNOT for the realm, 142M gas).
+Set `Admin` in `deeds/migrate.gno` to your address and `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the village. Deploy a copy of `deeds/` without the `_test.gno` files: they are not needed on chain and storage costs 100 ugnot a byte (about 18.5 GNOT for the realm, 142M gas).
+
+**Moving lots from an older realm.** A realm cannot be changed once deployed, so v4 carries a one-time import. `node web/scripts/snapshot-v2.mjs` reads every v2 lot (deposits net of the tax owed so far) and writes `migration/import-lots.txt`. The admin calls `Import` with that text and exactly the deposits it prints, then `Seal`, which opens play and disables `Import` for good. Imported lots keep their owner, price, deposit, crop and sign; tax restarts at the import block. Unclaimed v2 dividends stay claimable in v2, so nothing is paid twice there. Deposits are the exception: v2 cannot be switched off, so a v2 holder could still withdraw the old deposit there by hand.
 
 **The gnoweb picture.** `deeds/scene.gno` is generated from the game's own sprites, so the on-chain village looks like the game. After changing the art in `web/src/game/`, run `npx tsx scripts/scene/gen.ts ../deeds/scene.gno` from `web/`.
 
@@ -226,6 +228,8 @@ A review in December 2026 found and fixed these:
 - **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. The web app uses v3. Pointed at v2 (`VITE_REALM`), it buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
 - **Tax lost to rounding (fixed in v3).** v2 rounded each settlement's tax down to whole ugnot but still marked the blocks as paid, so a world settled every block collected no tax on cheap lots. v3 carries the fraction to the next settlement: settling often costs exactly what settling rarely does. The harberger package had the same two issues and is fixed in v1.
 - **Clickjacking (fixed in the web app).** The game wallet signs without a pop-up, so the app refuses to run inside another site's frame, and Vercel sends `frame-ancestors 'none'`, `X-Frame-Options: DENY` and a strict Content Security Policy (scripts from the site only, the Onyx RPC as the one network target).
+
+- **Migration (v4).** `Import` and `Seal` check the caller is `Admin`; `Import` refuses lots already held, holders seated in another world, more than 50 holders, emoji outside the palette, and any payment that is not exactly the sum of the deposits, so the realm stays solvent. Players cannot act until `Seal`, so nobody can claim a lot the import is about to fill.
 
 `web/scripts/exploit-check.ts` replays both realm issues against the demo chain's port of the rules and checks they are closed. The game wallet's key is kept unencrypted in the browser: it is a testnet wallet, so keep only testnet GNOT in it.
 

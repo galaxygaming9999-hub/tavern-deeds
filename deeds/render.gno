@@ -49,7 +49,7 @@ func Render(path string) string {
 	return renderHome()
 }
 
-// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v3
+// base is this realm's gnoweb path, e.g. /r/g1abc.../village/tavern/v4
 func base() string {
 	return strings.TrimPrefix(unsafe.CurrentRealm().PkgPath(), "gno.land")
 }
@@ -110,6 +110,9 @@ func renderHome() string {
 	h := runtime.ChainHeight()
 	out := "# Tavern Deeds\n\n"
 	out += villageImage() + "\n\n"
+	if !sealed {
+		out += "> 🚚 **Moving in.** The village is being copied over from the old realm. Play opens in a few minutes.\n\n"
+	}
 	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot.\n\n"
 	if WebAppURL != "" {
 		out += button(WebAppURL, "Play the village", "warning") + " "

@@ -7,7 +7,7 @@ import { Buffer } from 'buffer'
 
 globalThis.Buffer ??= Buffer
 
-const [k1, k2, rpc = 'http://127.0.0.1:26657', realm = 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3'] = process.argv.slice(2)
+const [k1, k2, rpc = 'http://127.0.0.1:26657', realm = 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4'] = process.argv.slice(2)
 if (!k1 || !k2) {
   console.error('usage: node scripts/seed-local.mjs <hexKey1> <hexKey2> [rpc] [realm]')
   process.exit(1)

@@ -12,7 +12,7 @@ import (
 	"gno.land/p/nt/uassert/v0"
 )
 
-var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3")
+var deedsAddr = chain.PackageAddress("gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4")
 
 // withCoins makes the next call carry amount ugnot. IssueCoins plays the part
 // of the bank transfer a real MsgCall makes. The caller must be set with
