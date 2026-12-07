@@ -12,8 +12,8 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 - **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
-- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2 (Onyx testnet, deployed at block 1,669,586, tx `cZJyO4vo+3sklKRCe6L6gWMbsw/JPORSIO7z1SAbjmM=`)
-- **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0 (deployed at block 1,670,496)
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3 (Onyx testnet). v2, the first deploy, stays at [`.../tavern/v2`](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Security](#security) for what v3 fixes.
+- **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Demo video:** coming soon
 
 ## Three ways to play
@@ -68,7 +68,7 @@ In Tavern Deeds, the tax is also the yield. Holding a lot is like being in a liq
 
 ## Contract
 
-Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2`
+Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3`
 
 | Function | Coins to send | What it does |
 |---|---|---|
@@ -112,7 +112,7 @@ The realm also serves machine-readable state for the web app through `Render`: `
 
 ## The harberger package
 
-The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0`, [live on Onyx](https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v0). It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
+The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`, [live on Onyx](https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1). It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
 
 A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through both the package and the live realm's engine and checks they agree on every lot, payout and balance after each step.
 
@@ -223,7 +223,7 @@ Set `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the vil
 
 A review in December 2026 found and fixed these:
 
-- **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. Against v2, the web app buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
+- **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. The web app uses v3. Pointed at v2 (`VITE_REALM`), it buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
 - **Tax lost to rounding (fixed in v3).** v2 rounded each settlement's tax down to whole ugnot but still marked the blocks as paid, so a world settled every block collected no tax on cheap lots. v3 carries the fraction to the next settlement: settling often costs exactly what settling rarely does. The harberger package had the same two issues and is fixed in v1.
 - **Clickjacking (fixed in the web app).** The game wallet signs without a pop-up, so the app refuses to run inside another site's frame, and Vercel sends `frame-ancestors 'none'`, `X-Frame-Options: DENY` and a strict Content Security Policy (scripts from the site only, the Onyx RPC as the one network target).
 
