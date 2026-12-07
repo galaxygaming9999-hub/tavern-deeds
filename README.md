@@ -12,7 +12,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 - **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
-- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3 (Onyx testnet). v2, the first deploy, stays at [`.../tavern/v2`](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Security](#security) for what v3 fixes.
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4 (Onyx testnet). Every lot from the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2), moved in from a snapshot at block 1,678,014; see [Security](#security) for what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Demo video:** coming soon
 
@@ -68,7 +68,7 @@ In Tavern Deeds, the tax is also the yield. Holding a lot is like being in a liq
 
 ## Contract
 
-Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3`
+Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4`
 
 | Function | Coins to send | What it does |
 |---|---|---|
@@ -179,7 +179,7 @@ On Windows, `gno test` outside the gno repo tries to download library packages a
 **Local chain with the realm loaded** (gnoweb on http://localhost:8888, RPC on 26657):
 
 ```sh
-gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3 \
+gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4 \
   -add-account <your-test-address>=100000000000ugnot
 ```
 
@@ -225,7 +225,7 @@ Set `Admin` in `deeds/migrate.gno` to your address and `WebAppURL` in `deeds/ren
 
 A review in December 2026 found and fixed these:
 
-- **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. The web app uses v3. Pointed at v2 (`VITE_REALM`), it buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
+- **Front-running a buy (fixed in v3).** v2's `Buy` had no price limit, so an owner who saw a buy coming could raise the price in the same block and keep the buyer's extra deposit. v3's `Buy` takes `maxCost` and fails above it. The web app uses v4 (v3 plus the migration). Pointed at v2 (`VITE_REALM`), it buys with only the minimum deposit and tops up the rest once the buy confirms, so a raised price fails the buy.
 - **Tax lost to rounding (fixed in v3).** v2 rounded each settlement's tax down to whole ugnot but still marked the blocks as paid, so a world settled every block collected no tax on cheap lots. v3 carries the fraction to the next settlement: settling often costs exactly what settling rarely does. The harberger package had the same two issues and is fixed in v1.
 - **Clickjacking (fixed in the web app).** The game wallet signs without a pop-up, so the app refuses to run inside another site's frame, and Vercel sends `frame-ancestors 'none'`, `X-Frame-Options: DENY` and a strict Content Security Policy (scripts from the site only, the Onyx RPC as the one network target).
 
