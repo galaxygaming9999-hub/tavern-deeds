@@ -183,6 +183,8 @@ gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/
   -add-account <your-test-address>=100000000000ugnot
 ```
 
+The realm opens to players only after `Seal`, which only `Admin` in `deeds/migrate.gno` may call. Locally, set `Admin` to your test address and call `Seal` (no import needed) before playing.
+
 **The village**, pointed at that chain:
 
 ```sh
