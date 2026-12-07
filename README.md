@@ -12,7 +12,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 - **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
-- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4 (Onyx testnet). Every lot from the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2), moved in from a snapshot at block 1,678,014; see [Security](#security) for what changed.
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4 (Onyx testnet). Every lot from the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2), moved in from a snapshot at block 1,678,014; see [Upgrades](#upgrades) for why there are versions and what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Demo video:** coming soon
 
@@ -222,6 +222,24 @@ Set `Admin` in `deeds/migrate.gno` to your address and `WebAppURL` in `deeds/ren
 **The gnoweb picture.** `deeds/scene.gno` is generated from the game's own sprites, so the on-chain village looks like the game. After changing the art in `web/src/game/`, run `npx tsx scripts/scene/gen.ts ../deeds/scene.gno` from `web/`.
 
 **Web app.** `npm run build` in `web/` writes a static site to `web/dist` (relative paths, so it works from any sub-folder). The GitHub Actions workflow in `.github/workflows/pages.yml` builds and publishes it to GitHub Pages on every push to `main`. To point it at another realm, set the `VITE_*` variables from `web/.env.example` at build time.
+
+## Upgrades
+
+Gno realms are immutable: once deployed, nobody can edit, pause or delete one, including the deployer. Tavern Deeds has no admin switch on purpose. Nobody runs this village; the code does. So every fix ships at a new versioned path, and the old version stays on chain as a public record.
+
+| Version | Status | Why it exists |
+|---|---|---|
+| [v1](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern) | Retired | First deploy, with the older gnoweb page. |
+| [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2) | Retired | Worlds of 50 holders and the village picture drawn from the game's sprites. Where the first players built the village. |
+| [v3](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3) | Unused | Fixes the two issues in [Security](#security): `Buy` gets a `maxCost` limit, and tax keeps its rounding remainder. |
+| [v4](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4) | **Live** | v3 plus a one-time import, so the v2 village moved in rather than starting empty. |
+
+**How the move was done.** v4 deployed closed. `web/scripts/snapshot-v2.mjs` read every v2 lot at block 1,678,014 and wrote [`migration/import-lots.txt`](migration/import-lots.txt), which is kept in the repo as the record. The deployer called `Import` with that data and exactly the sum of the deposits, then `Seal`, which opened play and turned `Import` off for good. Every lot was then read back from both realms and compared: all 34 lots and 9 holders match on owner, price, crop, tends, emoji and sign. Deposits differ only by the tax charged since the import. The web app adds v2's history (transaction count, tax paid, volume, buyouts, the activity feed and each player's earnings) to world 1, so the village's record carries on unbroken.
+
+**What could not move, and the limit on it.**
+
+- **Dividends** still waiting in v2 were not copied. They can be claimed only from v2, and the app has a button for that in the Tavern, so nothing is paid twice.
+- **Deposits** were funded again in v4 by the deployer. v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there by hand with `gnokey`. The most this can ever cost is the 13.1 testnet GNOT the deployer put in, and only the deployer pays it. Nobody can take another holder's coins: in v2, as in v4, only a lot's own holder can withdraw its deposit. The snapshot lists exactly who held what.
 
 ## Security
 
