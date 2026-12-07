@@ -18,6 +18,7 @@ import {
   taxPct,
 } from '@/lib/econ'
 import { buyHasLimit, realmURL, UGNOT } from '@/lib/config'
+import { LEGACY } from '@/lib/legacy'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -25,7 +26,8 @@ import { HatSwatch } from './Hud'
 import { cn } from '@/lib/utils'
 import { Pix } from './Pix'
 
-export type ActOpts = { label: string; send?: number; plot?: { x: number; y: number; world?: number } }
+/** realm: call another realm than config.realm (the old village's Claim). */
+export type ActOpts = { label: string; send?: number; plot?: { x: number; y: number; world?: number }; realm?: string }
 /** `then` runs once this move is confirmed (e.g. the deposit top-up after a buy). */
 export type Act = (method: string, args: string[], opts: ActOpts & { then?: { method: string; args: string[]; opts: ActOpts } }) => void
 
@@ -444,6 +446,7 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
               ['Earned all time', player ? fmtGnot(player.earned) : '–'],
               ['Your lots', String(mine.length)],
               ['Your tends', player ? String(player.tends) : '–'],
+              ...(player?.legacyPending ? [['From the old village', <b className="tabular font-bold text-gold">{fmtGnot(player.legacyPending)}</b>] as [string, ReactNode]] : []),
             ]}
           />
           <div className="mt-3">
@@ -454,6 +457,13 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
             ) : (
               <GoldButton onClick={onNeedWallet}>Make a game wallet first</GoldButton>
             )}
+            {me && player?.legacyPending ? (
+              <div className="mt-2">
+                <GoldButton onClick={() => act('Claim', [], { label: 'Collect old-village dividends', realm: LEGACY.from })}>
+                  {`Collect ${fmtGnot(player.legacyPending)} from the old village`}
+                </GoldButton>
+              </div>
+            ) : null}
           </div>
         </div>
         <section>

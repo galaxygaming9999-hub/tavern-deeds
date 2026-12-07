@@ -170,13 +170,13 @@ export class TxEngine {
   call(
     method: string,
     args: string[],
-    opts: { label: string; send?: number; plot?: { x: number; y: number; world?: number } },
+    opts: { label: string; send?: number; plot?: { x: number; y: number; world?: number }; realm?: string },
   ): TrackedTx {
     const msg = MsgCall.encode({
       caller: this.address,
       send: opts.send ? `${opts.send}ugnot` : '',
       max_deposit: MAX_DEPOSIT,
-      pkg_path: config.realm,
+      pkg_path: opts.realm ?? config.realm,
       func: method,
       args,
     }).finish()

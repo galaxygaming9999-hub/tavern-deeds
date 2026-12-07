@@ -1,6 +1,7 @@
 import { GnoJSONRPCProvider } from '@gnolang/gno-js-client'
 import { config } from './config'
 import { simReads } from './sim'
+import { LEGACY } from './legacy'
 
 // Shapes returned by the realm's api/state and api/player routes (api.gno).
 export type Plot = {
@@ -56,6 +57,8 @@ export type PlayerState = {
   pending: number
   earned: number
   tends: number
+  /** Dividends still waiting in the old v2 village (claimed there, not here). */
+  legacyPending?: number
 }
 
 let providerPromise: Promise<GnoJSONRPCProvider> | null = null
@@ -71,10 +74,10 @@ export function provider(): Promise<GnoJSONRPCProvider> {
 }
 
 /** The realm's Render output at a path, through the same polite RPC as everything else. */
-async function render(path: string): Promise<string> {
+async function render(path: string, realm = config.realm): Promise<string> {
   const r = await rpc<{ response: { ResponseBase: { Error: unknown; Data: string | null; Log: string } } }>('abci_query', {
     path: 'vm/qrender',
-    data: toBase64(config.realm + ':' + path),
+    data: toBase64(realm + ':' + path),
   })
   const rb = r.response.ResponseBase
   if (rb.Error) throw new Error(readLog(rb.Log) || 'The realm could not be read.')
@@ -83,7 +86,25 @@ async function render(path: string): Promise<string> {
 
 export async function readState(world: number): Promise<BoardState> {
   if (config.demo) return simReads.state(world)
-  return JSON.parse(await render('api/state/' + world)) as BoardState
+  const b = JSON.parse(await render('api/state/' + world)) as BoardState
+  return withHistory(b)
+}
+
+const carriesHistory = () => !config.demo && config.realm === LEGACY.into
+
+/** World 1 of v4 is the v2 village moved in: count v2's history as its own. */
+function withHistory(b: BoardState): BoardState {
+  if (!carriesHistory() || b.world !== LEGACY.world) return b
+  return {
+    ...b,
+    txCount: b.txCount + LEGACY.txCount,
+    totalTax: b.totalTax + LEGACY.totalTax,
+    totalFees: b.totalFees + LEGACY.totalFees,
+    totalVolume: b.totalVolume + LEGACY.totalVolume,
+    totalSales: b.totalSales + LEGACY.totalSales,
+    totalTends: b.totalTends - LEGACY.importedTends + LEGACY.totalTends,
+    activity: [...b.activity, ...LEGACY.activity],
+  }
 }
 
 export type WorldsState = { maxHolders: number; open: number; worlds: { world: number; holders: number; owned: number }[] }
@@ -95,7 +116,20 @@ export async function readWorlds(): Promise<WorldsState> {
 
 export async function readPlayer(addr: string): Promise<PlayerState> {
   if (config.demo) return simReads.player(addr)
-  return JSON.parse(await render('api/player/' + addr)) as PlayerState
+  const p = JSON.parse(await render('api/player/' + addr)) as PlayerState
+  if (!carriesHistory()) return p
+  // Earnings, tends and unclaimed dividends from before the move live in v2.
+  try {
+    const old = JSON.parse(await render('api/player/' + addr, LEGACY.from)) as PlayerState
+    return {
+      ...p,
+      earned: p.earned + old.earned,
+      tends: p.tends - (LEGACY.importedTendsBy[addr] ?? 0) + old.tends,
+      legacyPending: old.pending,
+    }
+  } catch {
+    return p
+  }
 }
 
 export async function readBalance(addr: string): Promise<number> {
