@@ -14,11 +14,49 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4 (Onyx testnet). Every lot from the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2), moved in from a snapshot at block 1,678,014; see [Upgrades](#upgrades) for why there are versions and what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
+- **Signboard (a second realm on the same package):** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - **Demo video:** coming soon
+
+## Try it in 30 seconds
+
+1. Open **https://tavern-deeds.vercel.app/?demo**. No wallet, no sign-up: a simulated chain runs in your browser with pretend GNOT.
+2. Tap **Find an empty lot**, then **Claim**. On a phone, steer with the stick in the corner.
+3. Tap **Tend** a few times and watch each tap land in a block in the ticker. Then buy a neighbour's lot at their price.
+
+To check the real village without playing, open the [realm on gnoweb](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4), or run the verifier, which trusts nothing but the chain:
+
+```sh
+node tools/verify-village.mjs
+```
+
+## Played on chain
+
+Real players on the Onyx testnet, across v2 and the live v4 (read from the realms on 7 December 2026):
+
+| | |
+|---|---|
+| Transactions | 716 (438 in v2, 278 in v4) |
+| Tends | 1,020 |
+| Buyouts at the holder's price | 11 |
+| Coins moved | 101 GNOT in claims, buys and fees; 47.3 GNOT paid out to holders as tax and fees |
+| Now | 12 holders, 43 of 144 lots held in world 1 |
+
+`tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
+
+```
+PASS  Solvent   holds 26.129374 GNOT; owes at least 26.099907 GNOT (13.510019 GNOT deposits + 12.589888 GNOT dividends to 12 addresses)
+PASS  Seats     world 1: 12/50 holders, 43 lots
+PASS  Lots      43 lots all on the board, within price rules, deposits ≥ 0
+PASS  Migration 30 of 34 imported lots still with their v2 owner, all matching the import record
+
+All 4 checks pass.
+```
+
+The small surplus is tax that has accrued but not been settled yet. It exits with code 1 if any check fails.
 
 ## Three ways to play
 
-**The village (web app).** An isometric voxel world you walk around with WASD, the arrow keys, or by clicking. Stand on a lot and the action bar tells you what Space or E will do there. A guide on first launch explains every rule with small animated scenes.
+**The village (web app).** An isometric voxel world you walk around with WASD, the arrow keys, or by clicking. On a phone, a thumb stick in the corner steers your gnome. Stand on a lot and the action bar tells you what Space or E will do there. A guide on first launch explains every rule with small animated scenes.
 
 **The demo.** Add `?demo` to the address and the same game runs against a simulated chain in your browser: a demo wallet with pretend GNOT, blocks every two seconds and a village of simulated neighbours who tend, claim, reprice and now and then buy a bargain lot. The rules are a line-for-line port of `engine.gno` (`web/src/lib/sim.ts`), and `npx tsx scripts/sim-check.ts` in `web/` runs the realm's own test scenarios against it. Nothing is signed or sent, and nothing is saved.
 
@@ -34,7 +72,7 @@ Both read and write the same realm. The rules live only on chain.
 4. **Anyone can buy you out** at your price. You get the full price plus your unused deposit back at once.
 5. **All tax goes to holders.** Every held lot earns an equal share. Collect it at the tavern.
 6. **Run out of deposit and you are foreclosed**: the lot goes back to empty.
-7. **Tend your lot.** Each tap is one transaction that costs only gas. Your crop grows from bare soil to sprout, shrub, bloom and gold, and wilts if nobody tends it for a day. Tending never changes the money rules. It is the fast, visible action that makes the chain's speed something you can feel.
+7. **Tend your lot.** Each tap is one transaction that costs only gas. Your crop grows from bare soil to sprout, shrub, bloom and gold, and wilts if nobody tends it for a day. Past gold, it bundles a golden sheaf at 50, 100, 200, 400 and 800 tends, and your lot shows its rank among the village's most tended. Tending never changes the money rules. It is the fast, visible action that makes the chain's speed something you can feel.
 
 Price high and you pay more tax. Price low and someone takes your lot. The tax keeps land moving to whoever values it most, and it pays the people who play.
 
@@ -52,7 +90,7 @@ Testnet only. Clearing browser data deletes the key.
 
 - Transactions are signed one after another with a locally tracked sequence number and broadcast without waiting for a block, so a burst of taps lands in the next one or two blocks.
 - A block watcher reads every block over RPC, matches transaction hashes (SHA-256 of the raw transaction) and reports each one's height, gas used and confirm time.
-- Tend uses a fixed gas budget (13M; about 8.7M is used on Onyx, mostly loading the realm), so a tap never waits for a simulation. The budget rises on its own if the chain reports more gas used, and the game remembers it across visits.
+- Tend uses a fixed gas budget (13M; about 8.7M is used on Onyx, mostly loading the realm, about 0.013 GNOT a tap), so a tap never waits for a simulation. The action bar shows each tap's state in words: sending, in block #n, or the chain's reason for refusing it. The budget rises on its own if the chain reports more gas used, and the game remembers it across visits.
 - Every other action is simulated first. That sets an exact gas budget, and a move the rules would refuse (lot already taken, deposit too small) fails with a clear message and no fee.
 
 Measured on a local chain: a 12-tap burst confirmed 12 of 12, several in the same block, in 1.0 to 1.4 seconds each.
@@ -114,6 +152,10 @@ The realm also serves machine-readable state for the web app through `Render`: `
 
 The money rules also ship as a package any realm can import: [`harberger/`](harberger/), module `gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`, [live on Onyx](https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1). It runs a market of N lots: claim, buy at the holder's price, set price, top up, withdraw, abandon, claim dividends, lazy tax settlement and foreclosure. It moves no coins itself: each action returns the payouts for the realm to make. An `OnChange` hook reports every change of holder, and `Owes` gives the market's total liabilities, so a realm can check it is solvent. Use it for land, billboards, names, seats or anything scarce. See its [README](harberger/README.md).
 
+### A second realm on the same package: the Signboard
+
+[`signboard/`](signboard/) is six hanging signs over the tavern door, [live on Onyx](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard). Buy a sign at its price, write a line on it, pay 5% of your price a period, and sell to anyone who pays it. The tax is shared by the sign holders. It imports the deployed `harberger/v1` unchanged, with cheaper rules (0.1 GNOT to take an empty sign), and adds only the messages and its page: about 200 lines, none of them money rules. A line belongs to the holder who wrote it, so it comes down when the sign changes hands. Its gnoweb page paints the signs, links every action, and shows a live solvency line from `Owes()` against the realm's balance.
+
 A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through both the package and the live realm's engine and checks they agree on every lot, payout and balance after each step.
 
 ## Tests and numbers
@@ -121,18 +163,22 @@ A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through bo
 | | |
 |---|---|
 | Realm tests | 26 Gno tests for 1,567 lines of realm code, run by [CI](.github/workflows/test.yml) on every push against gno v1.8.1, the release the Onyx testnet runs |
+| Signboard tests | 2 Gno tests: a wallet flow with real coins (take, rewrite, refused write, buyout, max-cost refusal, claim) checking solvency and the rendered page, and message cleaning |
 | Package tests | 13 tests for the harberger package, plus the parity test against the realm's engine (400 actions, about 300 of them successful moves) |
 | Solvency | `TestSolvencyUnderChurn` runs 300 mixed actions and checks after every step that the realm holds exactly what it owes |
 | Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
 | Demo rules | 21 checks run the realm's own test scenarios against the demo chain's TypeScript port, also in CI |
 | Deploy | 174,521 bytes of storage and 142M gas on Onyx (about 18.5 GNOT), at block 1,669,586 |
-| Gas per move | Tend about 6M, claim about 13M (measured on a local chain) |
+| Gas per move | Tend about 8.7M on Onyx (6M on a local chain), claim about 13M |
+| Live check | `node tools/verify-village.mjs`: solvency, seats, lots and migration against the live chain |
 | Page cost | Drawing the full 144-lot village for gnoweb takes 672M gas, under a quarter of a gnoweb page's budget of about 3B |
 | Speed | A 12-tap burst of tends confirmed 12 of 12 in 1.0 to 1.4 seconds each on a local chain |
 
 ## Project layout
 
 ```
+tools/verify-village.mjs  checks the live realm against the chain: solvency, seats, lots, migration
+signboard/              the Signboard, a second realm built on the harberger package
 harberger/              the harberger package: the money rules, for any realm to import
 deeds/                  the Gno realm
   gnomod.toml           module path
@@ -217,6 +263,12 @@ gnokey maketx addpkg \
 
 Set `Admin` in `deeds/migrate.gno` to your address and `WebAppURL` in `deeds/render.gno` first, so the gnoweb page links to the village. Deploy a copy of `deeds/` without the `_test.gno` files: they are not needed on chain and storage costs 100 ugnot a byte (about 18.5 GNOT for the realm, 142M gas).
 
+**Signboard.** Deploy a copy of `signboard/` without its test file, after the harberger package is on chain:
+
+```sh
+gnokey maketx addpkg   -pkgdir ./signboard   -pkgpath gno.land/r/<your-address>/village/signboard   -gas-fee 1000000ugnot -gas-wanted 60000000   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443   <your-key-name>
+```
+
 **Moving lots from an older realm.** A realm cannot be changed once deployed, so v4 carries a one-time import. `node web/scripts/snapshot-v2.mjs` reads every v2 lot (deposits net of the tax owed so far) and writes `migration/import-lots.txt`. The admin calls `Import` with that text and exactly the deposits it prints, then `Seal`, which opens play and disables `Import` for good. Imported lots keep their owner, price, deposit, crop and sign; tax restarts at the import block. Unclaimed v2 dividends stay claimable in v2, so nothing is paid twice there. Deposits are the exception: v2 cannot be switched off, so a v2 holder could still withdraw the old deposit there by hand.
 
 **The gnoweb picture.** `deeds/scene.gno` is generated from the game's own sprites, so the on-chain village looks like the game. After changing the art in `web/src/game/`, run `npx tsx scripts/scene/gen.ts ../deeds/scene.gno` from `web/`.
@@ -252,6 +304,17 @@ A review in December 2026 found and fixed these:
 - **Migration (v4).** `Import` and `Seal` check the caller is `Admin`; `Import` refuses lots already held, holders seated in another world, more than 50 holders, emoji outside the palette, and any payment that is not exactly the sum of the deposits, so the realm stays solvent. Players cannot act until `Seal`, so nobody can claim a lot the import is about to fill.
 
 `web/scripts/exploit-check.ts` replays both realm issues against the demo chain's port of the rules and checks they are closed. The game wallet's key is kept unencrypted in the browser: it is a testnet wallet, so keep only testnet GNOT in it.
+
+## Honest limits
+
+- **Testnet only.** It runs on Onyx with test GNOT. It is a game, not an investment.
+- **The game wallet key is kept unencrypted in the browser** so taps need no pop-up. Keep only testnet GNOT in it, and back it up: clearing browser data deletes it.
+- **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
+- **Every tend costs gas** (about 0.013 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free.
+- **The village is small.** 12 holders and 43 lots in one world, so buyouts are still rare (11 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
+- **One leftover from the v2 move.** v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there. The most this can cost is the deployer's 13.1 test GNOT; see [Upgrades](#upgrades).
+- **The full gnoweb picture is heavy.** Drawing all 144 lots takes 672M gas, under a quarter of gnoweb's budget, but it is the slowest page.
+- **Immutable means no hotfixes.** A bug in a deployed version stays there; fixes ship at a new path, as v3 and v4 did.
 
 ## Ideas for next
 

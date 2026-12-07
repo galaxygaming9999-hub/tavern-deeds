@@ -34,11 +34,14 @@ jobs:
         run: |
           pkg=$(sed -n 's/^module = "\(.*\)"/\1/p' harberger/gnomod.toml)
           mod=$(sed -n 's/^module = "\(.*\)"/\1/p' deeds/gnomod.toml)
-          mkdir -p "gno/examples/$pkg" "gno/examples/$mod"
+          sign=$(sed -n 's/^module = "\(.*\)"/\1/p' signboard/gnomod.toml)
+          mkdir -p "gno/examples/$pkg" "gno/examples/$mod" "gno/examples/$sign"
           cp harberger/* "gno/examples/$pkg/"
           cp deeds/* "gno/examples/$mod/"
+          cp signboard/* "gno/examples/$sign/"
           echo "PKG=$pkg" >> "$GITHUB_ENV"
           echo "MOD=$mod" >> "$GITHUB_ENV"
+          echo "SIGN=$sign" >> "$GITHUB_ENV"
       - name: gno test (harberger package)
         working-directory: gno/examples
         run: gno test -v "./$PKG/"
@@ -46,6 +49,9 @@ jobs:
       - name: gno test (realm)
         working-directory: gno/examples
         run: gno test -v "./$MOD/"
+      - name: gno test (signboard, a second realm on the package)
+        working-directory: gno/examples
+        run: gno test -v "./$SIGN/"
 
   web:
     name: Web app (types, demo rules, build)

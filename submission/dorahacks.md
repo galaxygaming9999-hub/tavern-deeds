@@ -1,0 +1,80 @@
+# Tavern Deeds: DoraHacks submission text
+
+Paste each section into the matching DoraHacks field. Swap in the video link once it's up.
+
+---
+
+**Name:** Tavern Deeds
+
+**One-liner:** Name your price. Pay tax on it. Anyone can buy you out. A gnome village on Gno.land where every lot is held under a Harberger tax and every tap is a real transaction.
+
+**Links**
+
+- Play: https://tavern-deeds.vercel.app
+- Try with no wallet (30 seconds): https://tavern-deeds.vercel.app/?demo
+- Realm on gnoweb: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4
+- harberger package: https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
+- Signboard, a second realm on the package: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
+- Code: https://github.com/galaxygaming9999-hub/tavern-deeds
+- Video: VIDEO_LINK
+
+---
+
+## The problem
+
+Most on-chain games hide the chain: you click, wait, and hope. And most on-chain land just sits with whoever grabbed it first. Tavern Deeds puts both in plain view. Land always moves to whoever values it most, and every move you make shows up in a block in front of you.
+
+## How it works
+
+Tavern Deeds is a night-time village of 144 lots, held under a **Harberger tax**:
+
+1. **Claim** an empty lot for 1 GNOT and **name your own price**.
+2. **Pay 2% of that price a day** from a deposit.
+3. **Anyone can buy you out** at your price, at any time. You get paid at once, plus your unused deposit.
+4. **Every coin of tax goes to the people holding lots**, through a dividend pool anyone can claim from.
+5. **Tend your crop**: each tap is one transaction that costs only gas. Crops grow to gold, then bundle golden sheaves at 50, 100, 200, 400 and 800 tends.
+
+Price high and you pay more tax. Price low and someone takes your lot.
+
+## What's on chain
+
+- **The realm holds every rule.** Buy, reprice, top up, withdraw, abandon, tend, claim, foreclose. The web app only reads and signs. There is no admin and no owner key.
+- **Worlds of 50 holders.** When one fills, the 51st player's claim opens the next.
+- **gnoweb is a full client.** The realm draws the village as an isometric picture from the game's own sprites, with lot pages and transaction links.
+- **A game wallet signs without a pop-up**, so you can tap fast. A block watcher matches every transaction and shows its height, gas and confirm time. Each tap says in words whether it's sending, in block #n, or why the chain refused it.
+- **The rules ship as a package**, `harberger/v1`. **The Signboard** is a second realm built on it without changing a line: six hanging signs you buy, write on and get bought out of.
+
+## Played for real
+
+On the Onyx testnet, across v2 and the live v4:
+
+- 716 transactions;
+- 1,020 tends;
+- 11 buyouts at the holder's price;
+- 101 GNOT moved, with 47.3 GNOT paid out to holders;
+- 12 holders and 43 lots today.
+
+## Trust, checked
+
+- **Verify it yourself:** `node tools/verify-village.mjs` reads the live realm and its coin balance over RPC, with no code shared with the app. It checks solvency, seats, lots and the migration record. All four pass.
+- **Tests:**
+  - 26 realm tests and 13 package tests;
+  - a 400-action parity test between the package and the realm;
+  - a solvency check after each of 300 mixed actions;
+  - Signboard tests with real coin flows.
+  - CI runs them all on gno v1.8.1, the version Onyx runs.
+- **A review found two bugs:** front-running a buy, and tax lost to rounding. Realms can't be edited, so I fixed both in a new version and moved the whole village over from a public snapshot. All 34 lots and 9 holders matched afterwards.
+
+## Honest limits
+
+- It's testnet only, and the game wallet's key sits unencrypted in the browser. Keep only test GNOT in it.
+- The faucet's captcha can be flaky. The `?demo` link needs nothing.
+- Each tend costs about 0.013 GNOT in gas.
+- The village is still small: one world, 12 holders.
+- v2 can't be switched off, so an old holder could still withdraw their v2 deposit there. Only the deployer's 13.1 test GNOT is at stake.
+
+## What's next
+
+- Seasons with a snapshot gallery of the village.
+- A neighbour bonus for clusters of matching lots.
+- More realms on the harberger package: names, seats, billboards.
