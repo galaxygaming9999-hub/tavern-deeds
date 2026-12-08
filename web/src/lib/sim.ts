@@ -22,6 +22,7 @@ const PERIOD = 23_400
 const MIN_DEPOSIT_PERIODS = 1
 const BASE_SHARES = 100 // every lot; one more per tend in the last period
 const FULL_CARE_TENDS = 100 // up to this many: 2× at full care
+const CARE_GAP = 20 // v7: a tend counts toward care only this many blocks after the last counted one
 const MAX_SHARES = BASE_SHARES + FULL_CARE_TENDS
 const MAX_LABEL = 24
 const MAX_HOLDERS = 50
@@ -57,6 +58,7 @@ type Plot = {
   tendDay: number
   tendCur: number
   tendPrev: number
+  lastCare: number // block of the last tend that counted toward care
 }
 
 type World = {
@@ -76,6 +78,7 @@ type World = {
   activity: string[]
   holders: number
   lotsOf: Record<string, number>
+  settledAt: number // tax settled and paid out up to this block
 }
 
 type State = {
@@ -118,6 +121,7 @@ function countTend(p: Plot, h: number) {
 function newWorld(): World {
   return {
     plots: Array(NUM).fill(null),
+    settledAt: 0,
     owned: 0,
     acc: 0,
     accCare: 0,
@@ -323,6 +327,7 @@ class Realm {
     })
     this.wd.totalTax += collected
     this.distribute(collected, h)
+    if (h > (this.wd.settledAt ?? 0)) this.wd.settledAt = h
   }
   ownedPlot(caller: string, i: number): Plot {
     const p = this.wd.plots[i]
@@ -371,7 +376,7 @@ class Realm {
     this.gainLot(caller)
     this.placePlot(i, {
       owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, taxRem: 0, divSnapshot: 0,
-      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0, shares: 0, careSnap: 0, tendDay: 0, tendCur: 0, tendPrev: 0,
+      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0, shares: 0, careSnap: 0, tendDay: 0, tendCur: 0, tendPrev: 0, lastCare: 0,
     }, h)
     return out
   }
@@ -418,10 +423,17 @@ class Realm {
     p.label = label.replace(/[^a-zA-Z0-9 \-.!?']/g, '').slice(0, MAX_LABEL).trim()
   }
   tend(caller: string, x: number, y: number, h: number) {
-    const p = this.ownedPlot(caller, this.index(x, y))
+    const i = this.index(x, y)
+    this.ownedPlot(caller, i)
+    // v7: the first tend in a block pays out the tax so far at the shares held while it built up
+    if ((this.wd.settledAt ?? 0) < h) this.settleAll(h)
+    const p = this.ownedPlot(caller, i)
     p.tends++
     p.lastTend = h
-    countTend(p, h)
+    if (!p.lastCare || h - p.lastCare >= CARE_GAP) {
+      countTend(p, h)
+      p.lastCare = h
+    }
     this.wd.totalTends++
     this.s.tendsBy[caller] = (this.s.tendsBy[caller] ?? 0) + 1
   }
@@ -524,14 +536,14 @@ class Realm {
         x: i % SIZE, y: Math.floor(i / SIZE), owner: p.owner, price: p.price, deposit: p.deposit - owed,
         paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: this.unclaimed(w, p), shares: p.shares, acquired: p.acquired,
         sales: p.sales, tends: p.tends, lastTend: p.lastTend, emoji: p.emoji, label: p.label,
-        recentTends: recentTends(p, h), tendDay: p.tendDay, tendCur: p.tendCur, tendPrev: p.tendPrev,
+        recentTends: recentTends(p, h), tendDay: p.tendDay, tendCur: p.tendCur, tendPrev: p.tendPrev, lastCare: p.lastCare,
       })
     })
     return {
       height: h, world, worlds: this.s.worlds.length, holders: w.holders, maxHolders: MAX_HOLDERS, owned: w.owned,
       accPerPlot: w.acc, totalTax: w.totalTax, totalFees: w.totalFees, totalVolume: w.totalVolume,
       totalSales: w.totalSales, totalTends: w.totalTends, txCount: w.txCount,
-      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, baseShares: BASE_SHARES, maxShares: MAX_SHARES, fullCareTends: FULL_CARE_TENDS, palette: PALETTE },
+      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, baseShares: BASE_SHARES, maxShares: MAX_SHARES, fullCareTends: FULL_CARE_TENDS, careGapBlocks: CARE_GAP, palette: PALETTE },
       plots, activity: [...w.activity],
     }
   }

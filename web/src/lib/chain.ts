@@ -26,6 +26,8 @@ export type Plot = {
   tendDay?: number
   tendCur?: number
   tendPrev?: number
+  /** v7: block of the last tend that counted toward care. */
+  lastCare?: number
 }
 
 export type Rules = {
@@ -42,6 +44,8 @@ export type Rules = {
   baseShares?: number
   maxShares?: number
   fullCareTends?: number
+  /** v7: a tend counts toward care only this many blocks after the last counted one. */
+  careGapBlocks?: number
   palette: string[]
 }
 

@@ -127,7 +127,7 @@ func Poke(cur realm, world int) {
 	wd.txCount++
 }
 
-// Import copies lots from the old v4 village into world 1 (deployer only,
+// Import copies lots from the old v6 village into world 1 (deployer only,
 // before Seal). Send exactly the sum of the deposits. See migrate.gno.
 func Import(cur realm, lots string) {
 	caller := userCaller(cur)

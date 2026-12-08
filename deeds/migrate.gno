@@ -1,7 +1,7 @@
 package tavern
 
-// migrate.gno moves the village over from the previous realm (v4). Gno realms
-// cannot be changed once deployed, so v5 starts empty and the deployer copies every v4
+// migrate.gno moves the village over from the previous realm (v6). Gno realms
+// cannot be changed once deployed, so v7 starts empty and the deployer copies every v6
 // lot in with Import, funding the deposits, then calls Seal. Until Seal the
 // village is closed to players; after it, Import is gone for good.
 
@@ -154,7 +154,7 @@ func importLots(caller address, data string, sent, h int64) (int, error) {
 			PaidFor: l.paidFor, TaxPaid: l.taxPaid,
 			Acquired: l.acquired, Sales: l.sales, Emoji: l.emoji, Label: l.label,
 			Tends: l.tends, LastTend: l.lastTend,
-			TendDay: l.tendDay, TendCur: l.tendCur, TendPrev: l.tendPrev,
+			TendDay: l.tendDay, TendCur: l.tendCur, TendPrev: l.tendPrev, LastCare: l.lastTend,
 		}, h)
 		wd.totalTends += l.tends
 		addCount(tendsBy, l.owner, l.tends)

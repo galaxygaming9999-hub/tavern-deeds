@@ -406,7 +406,7 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
         )}
         <p className="mt-2 text-xs text-muted-foreground">
           {care && care.full > 1
-            ? `Gas only, no coins. Each tend in the last day adds 1% to this lot's dividend share, up to 2× at ${care.full}; care fades over a day.`
+            ? `Gas only, no coins. Each tend in the last day adds 1% to this lot's dividend share, up to 2× at ${care.full}${board.rules.careGapBlocks ? ', if it comes a minute or more after the last one that counted' : ''}; care fades over a day.`
             : 'Gas only, no coins. Tends raise your level.'}
         </p>
       </div>

@@ -113,7 +113,7 @@ func renderHome() string {
 	if !sealed {
 		out += "> 🚚 **Moving in.** The village is being copied over from the old realm. Play opens in a few minutes.\n\n"
 	}
-	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and every tend in the last day adds to a lot's share, up to double for " + ufmt.Sprintf("%d", FullCareTends) + " tends.\n\n"
+	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and every tend in the last day adds to a lot's share, up to double for " + ufmt.Sprintf("%d", FullCareTends) + " tends a minute or more apart.\n\n"
 	if WebAppURL != "" {
 		out += button(WebAppURL, "Play the village", "warning") + " "
 	}
@@ -372,7 +372,7 @@ func renderHow() string {
 	out += "<gno-columns>\n"
 	out += "<gno-frame>\n### 4. Get bought out\n\nAnyone can buy your lot at your price. You get the price and your unused deposit back.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
-	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders. Every lot holds a share; each tend in the last day adds a hundredth more, up to double at " + ufmt.Sprintf("%d", FullCareTends) + " tends. Care fades over a day. Claim yours any time.\n</gno-frame>\n"
+	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders. Every lot holds a share; each tend in the last day adds a hundredth more, up to double at " + ufmt.Sprintf("%d", FullCareTends) + " tends a minute or more apart. Care fades over a day. Claim yours any time.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
 	out += "<gno-frame>\n### 6. Keep it funded\n\nWhen a deposit runs dry the lot is foreclosed and goes back to empty.\n</gno-frame>\n"
 	out += "</gno-columns>\n\n"

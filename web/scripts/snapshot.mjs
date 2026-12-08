@@ -2,8 +2,8 @@
 //
 //   node scripts/snapshot.mjs [out-dir]          (SOURCE=<realm path> to pick the realm)
 //
-// Defaults to v5, written to migration/v5. (Earlier moves are kept as the
-// record: v2 into v4 in migration/, v4 into v5 in migration/v4.)
+// Defaults to v6, written to migration/v6. (Earlier moves are kept as the
+// record: v2 into v4 in migration/, v4 into v5 in migration/v4, v5 into v6 in migration/v5.)
 //
 // Writes <out-dir>/import-lots.txt (the Import argument, plain ASCII) and
 // <out-dir>/snapshot.json (the raw state, for the record), and prints the
@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const RPC = process.env.RPC ?? 'https://rpc.onyx.testnets.gno.land'
-const V2 = process.env.SOURCE ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5'
-const out = resolve(process.argv[2] ?? join(here, '..', '..', 'migration', 'v5'))
+const V2 = process.env.SOURCE ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6'
+const out = resolve(process.argv[2] ?? join(here, '..', '..', 'migration', 'v6'))
 
 // The palette lives in the realm; read it from there so the indices match.
 const engine = readFileSync(join(here, '..', '..', 'deeds', 'engine.gno'), 'utf8')
@@ -70,7 +70,7 @@ writeFileSync(join(out, 'snapshot.json'), JSON.stringify({ realm: V2, height: st
 // village's record on chain. The source realm already holds the record of
 // every version before it (v5 took it in with its own ImportHistory), so the
 // record is the source's alone.
-const PREV_HISTORY = process.env.PREV_HISTORY ?? join(here, '..', '..', 'migration', 'v4', 'import-history.txt')
+const PREV_HISTORY = process.env.PREV_HISTORY ?? join(here, '..', '..', 'migration', 'v5', 'import-history.txt')
 const INDEXER = process.env.INDEXER ?? 'https://indexer.onyx.testnets.gno.land/graphql/query'
 
 const tendsIn = (rows) => {
@@ -116,3 +116,12 @@ console.log(`${V2} at block ${states[0].height}: ${lines.length} lots, ${new Set
 console.log(`deposits: ${total} ugnot (${(total / 1e6).toFixed(6)} GNOT)`)
 console.log(`send with Import: ${total}ugnot`)
 console.log(`wrote ${join(out, 'import-lots.txt')} (${data.length} bytes)`)
+
+// Import can run more than once before Seal. If one call runs out of gas, send
+// these two halves instead, each with its own deposits.
+const half = Math.ceil(lines.length / 2)
+for (const [name, part] of [['import-lots-1.txt', lines.slice(0, half)], ['import-lots-2.txt', lines.slice(half)]]) {
+  writeFileSync(join(out, name), part.join(';'))
+  const sum = part.reduce((n, l) => n + Number(l.split(',')[4]), 0)
+  console.log(`  or in halves: ${name}: ${part.length} lots, send ${sum}ugnot`)
+}

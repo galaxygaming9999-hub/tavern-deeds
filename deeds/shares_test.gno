@@ -35,22 +35,42 @@ func tendTimes(t *testing.T, who address, x, y, n int, h int64) {
 	}
 }
 
+// careTends tends n times, CareGapBlocks apart from height h, so every tend
+// counts toward care. It returns the height of the last tend.
+func careTends(t *testing.T, who address, x, y, n int, h int64) int64 {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		if err := tend(who, x, y, h+int64(i)*CareGapBlocks); err != nil {
+			t.Fatal(err.Error())
+		}
+	}
+	return h + int64(n-1)*CareGapBlocks
+}
+
 // earnings has alice and bob hold one lot each, alice tend hers aliceTends
-// times and bob his bobTends times, then carol's claim pays a fee to both.
-// It returns what alice and bob earned beyond alice's own first fee.
+// times and bob his bobTends times (spaced so each counts), then carol's
+// claim pays a fee to both. It returns what each earned from that fee.
 func earnings(t *testing.T, aliceTends, bobTends int) (int64, int64) {
 	t.Helper()
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
 	mustBuy(t, l, bob, 1, 0, 5*gnot, 2*gnot, 10) // alice gets bob's 1 GNOT fee
-	tendTimes(t, alice, 0, 0, aliceTends, 20)
-	tendTimes(t, bob, 1, 0, bobTends, 20)
-	mustBuy(t, l, carol, 2, 0, 5*gnot, 2*gnot, 30)
+	h := int64(20)
+	if aliceTends > 0 {
+		h = careTends(t, alice, 0, 0, aliceTends, 20)
+	}
+	if bobTends > 0 {
+		if hb := careTends(t, bob, 1, 0, bobTends, 20); hb > h {
+			h = hb
+		}
+	}
+	settleAll(h)
+	a0, b0 := pendingFor(alice), pendingFor(bob)
+	mustBuy(t, l, carol, 2, 0, 5*gnot, 2*gnot, h)
 	checkShares(t)
 	checkSolvent(t, l)
-	// alice's own first claim fee waited as dust until bob came, so it is hers
-	return pendingFor(alice) - 2*gnot, pendingFor(bob)
+	return pendingFor(alice) - a0, pendingFor(bob) - b0
 }
 
 // near allows for the remainder below one ugnot per care share that each
@@ -88,7 +108,7 @@ func TestCareFadesOverADay(t *testing.T) {
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
-	tendTimes(t, alice, 0, 0, 100, 100)
+	careTends(t, alice, 0, 0, 100, 100)
 	p := wd.plots[0]
 	cases := []struct {
 		h    int64
@@ -109,7 +129,7 @@ func TestCareFadesOverADay(t *testing.T) {
 	}
 	// tending in the next period counts on top of what is left of the last
 	h := PeriodBlocks + PeriodBlocks/2
-	tendTimes(t, alice, 0, 0, 30, h)
+	careTends(t, alice, 0, 0, 30, h)
 	if got := sharesAt(p, h); got != 180 {
 		t.Fatalf("50 left plus 30 new: want 180 shares, got %d", got)
 	}
@@ -156,12 +176,26 @@ func TestSolvencyWithTends(t *testing.T) {
 			}
 			mustBuy(t, l, who, x, y, price, cost+MinDeposit(price)+int64(step%4)*gnot, h)
 		case 3, 4:
-			// tend every lot this player holds a varying number of times
+			// tend every lot this player holds a varying number of times, in a
+			// burst and spaced out; a tend's settle may foreclose a lot
+			var mine []int
 			for k, p := range wd.plots {
 				if p != nil && p.Owner == who {
-					tendTimes(t, who, k%Size, k/Size, step%61, h)
+					mine = append(mine, k)
 				}
 			}
+			for _, k := range mine {
+				for n := 0; n < step%61; n++ {
+					hh := h
+					if n%2 == 1 {
+						hh = h + int64(n)*CareGapBlocks
+					}
+					if err := tend(who, k%Size, k/Size, hh); err != nil && err.Error() != "this plot has no owner" {
+						t.Fatal(err.Error())
+					}
+				}
+			}
+			h += int64(step%61) * CareGapBlocks
 		case 5:
 			if out, err := claim(who, h); err == nil {
 				l.pays(out)
@@ -194,4 +228,49 @@ func TestImportCarriesCare(t *testing.T) {
 		t.Fatalf("imported shares: want %d and %d, got %d and %d", BaseShares+40, BaseShares, wd.plots[0].Shares, wd.plots[1].Shares)
 	}
 	checkShares(t)
+}
+
+// TestBurstCountsOnce: taps faster than CareGapBlocks grow the crop and the
+// tend count, but only one of them counts toward care.
+func TestBurstCountsOnce(t *testing.T) {
+	resetState()
+	l := &ledger{}
+	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
+	tendTimes(t, alice, 0, 0, 100, 50)               // 100 taps in one block
+	tendTimes(t, alice, 0, 0, 1, 50+CareGapBlocks-1) // still too soon
+	p := wd.plots[0]
+	if p.Tends != 101 || recentTends(p, 60) != 1 {
+		t.Fatalf("a burst: want 101 tends and 1 care tend, got %d and %d", p.Tends, recentTends(p, 60))
+	}
+	tendTimes(t, alice, 0, 0, 1, 50+CareGapBlocks) // a gap later: counts
+	if recentTends(p, 80) != 2 {
+		t.Fatalf("after the gap: want 2 care tends, got %d", recentTends(p, 80))
+	}
+	checkShares(t)
+	checkSolvent(t, l)
+}
+
+// TestTendSettlesFirst: tax that built up over a quiet stretch is paid out at
+// the shares lots held during it, so tending just before a payout cannot take
+// a bigger cut of it. Alice and bob hold equal lots untended for half a day;
+// then alice tends (spaced, to full care) and claims. The quiet stretch's tax
+// must split evenly between them.
+func TestTendSettlesFirst(t *testing.T) {
+	resetState()
+	l := &ledger{}
+	mustBuy(t, l, alice, 0, 0, 50*gnot, 20*gnot, 10)
+	mustBuy(t, l, bob, 1, 0, 50*gnot, 20*gnot, 10)
+	quiet := int64(10 + PeriodBlocks/2)
+	settleAll(10)
+	a0, b0 := pendingFor(alice), pendingFor(bob)
+	// the first tend after the quiet stretch settles it at the old, equal shares
+	if err := tend(alice, 0, 0, quiet); err != nil {
+		t.Fatal(err.Error())
+	}
+	a1, b1 := pendingFor(alice)-a0, pendingFor(bob)-b0
+	if a1 < 100_000 || !near(a1, b1) {
+		t.Fatalf("the quiet stretch should split evenly, got alice %d and bob %d", a1, b1)
+	}
+	checkShares(t)
+	checkSolvent(t, l)
 }

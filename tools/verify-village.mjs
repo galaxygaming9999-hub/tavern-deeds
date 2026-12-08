@@ -27,7 +27,7 @@ const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0z
 const RPC = process.argv[3] ?? 'https://rpc.onyx.testnets.gno.land'
 // The import record each version was filled from: v6 from v5 (migration/v5),
 // v5 from v4 (migration/v4), v4 from v2 (migration/).
-const FROM = { v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? ''
+const FROM = { v7: 'v6', v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? ''
 const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', FROM)
 const IMPORT = join(MIGRATION, 'import-lots.txt')
 const SNAPSHOT_HEIGHT = existsSync(join(MIGRATION, 'snapshot.json'))

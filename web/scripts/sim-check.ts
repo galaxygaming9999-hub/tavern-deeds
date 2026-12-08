@@ -87,14 +87,23 @@ function expectErr(fn: () => unknown, part: string): boolean {
   r.enter(0)
   check('one world at a time', expectErr(() => r.buy(alice, 9, 9, 5 * G, 2 * G, 2 * G, 10), 'one world at a time'))
 }
+// v7: tends count toward care only CARE_GAP blocks apart, so the scenarios space them
+const GAP = 20
+const careTends = (r: ReturnType<typeof T.realm>, who: string, x: number, y: number, n: number, h: number) => {
+  for (let i = 0; i < n; i++) r.tend(who, x, y, h + i * GAP)
+  return h + (n - 1) * GAP
+}
 const earnings = (aliceTends: number, bobTends: number) => {
   const r = T.realm()
   r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
   r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 10)
-  for (let i = 0; i < aliceTends; i++) r.tend(alice, 0, 0, 20)
-  for (let i = 0; i < bobTends; i++) r.tend(bob, 1, 0, 20)
-  r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, 30)
-  return [r.pendingFor(alice) - 2 * G, r.pendingFor(bob), r] as const
+  let h = 20
+  if (aliceTends) h = careTends(r, alice, 0, 0, aliceTends, 20)
+  if (bobTends) h = Math.max(h, careTends(r, bob, 1, 0, bobTends, 20))
+  r.settleAll(h)
+  const a0 = r.pendingFor(alice), b0 = r.pendingFor(bob)
+  r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, h)
+  return [r.pendingFor(alice) - a0, r.pendingFor(bob) - b0, r] as const
 }
 const near = (a: number, b: number) => Math.abs(a - b) <= 300
 { // TestFullCareEarnsDouble (shares_test.gno)
@@ -113,12 +122,12 @@ const near = (a: number, b: number) => Math.abs(a - b) <= 300
 { // TestCareFadesOverADay
   const r = T.realm()
   r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
-  for (let i = 0; i < 100; i++) r.tend(alice, 0, 0, 100)
+  careTends(r, alice, 0, 0, 100, 100)
   const p = r.wd.plots[0]!
   const P = T.PERIOD
   const want: [number, number][] = [[100, 200], [P - 1, 200], [P, 200], [P + P / 2, 150], [2 * P - 1, 100], [2 * P, 100]]
   check('care fades over a day', want.every(([h, s]) => r.sharesAt(p, h) === s), want.map(([h]) => r.sharesAt(p, h)).join(','))
-  for (let i = 0; i < 30; i++) r.tend(alice, 0, 0, P + P / 2)
+  careTends(r, alice, 0, 0, 30, P + P / 2)
   check('new tends add to what is left', r.sharesAt(p, P + P / 2) === 180)
 }
 { // TestNewHolderStartsUntended
@@ -130,6 +139,27 @@ const near = (a: number, b: number) => Math.abs(a - b) <= 300
   check('a new holder starts untended', p.shares === 100 && p.tends === 0 && p.tendCur === 0)
   const sum = r.wd.plots.reduce((n, q) => n + (q ? q.shares : 0), 0)
   check('world shares add up', sum === r.wd.shares)
+}
+
+{ // TestBurstCountsOnce
+  const r = T.realm()
+  r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
+  for (let i = 0; i < 100; i++) r.tend(alice, 0, 0, 50)
+  r.tend(alice, 0, 0, 50 + GAP - 1)
+  const p = r.wd.plots[0]!
+  check('a burst counts once for care', p.tends === 101 && r.sharesAt(p, 60) === 101, `${p.tends} ${r.sharesAt(p, 60)}`)
+  r.tend(alice, 0, 0, 50 + GAP)
+  check('a tend a gap later counts', r.sharesAt(p, 80) === 102)
+}
+{ // TestTendSettlesFirst
+  const r = T.realm()
+  r.buy(alice, 0, 0, 50 * G, 20 * G, 20 * G, 10)
+  r.buy(bob, 1, 0, 50 * G, 20 * G, 20 * G, 10)
+  r.settleAll(10)
+  const a0 = r.pendingFor(alice), b0 = r.pendingFor(bob)
+  r.tend(alice, 0, 0, 10 + T.PERIOD / 2)
+  const a1 = r.pendingFor(alice) - a0, b1 = r.pendingFor(bob) - b0
+  check('a tend settles the quiet stretch at the old shares', a1 >= 100_000 && near(a1, b1), `${a1} vs ${b1}`)
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall passed')

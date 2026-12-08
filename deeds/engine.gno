@@ -39,6 +39,12 @@ const (
 	FullCareTends int64 = 100
 	MaxShares     int64 = BaseShares + FullCareTends
 
+	// A tend counts toward care only if it comes at least CareGapBlocks after
+	// the lot's last counted tend (about 74 s on Onyx). Tapping faster still
+	// grows the crop and the tend count, but a burst cannot buy a double
+	// share: full care takes 100 tends spread over two hours or more.
+	CareGapBlocks int64 = 20
+
 	MaxLabelLen  = 24
 	MaxHolders   = 50 // different lot holders a world can seat
 	MaxActivity  = 20
@@ -73,6 +79,7 @@ type Plot struct {
 	TendDay     int64 // the period (height / PeriodBlocks) TendCur counts
 	TendCur     int64 // tends in period TendDay
 	TendPrev    int64 // tends in the period before it
+	LastCare    int64 // block height of the last tend that counted toward care
 }
 
 type transfer struct {
@@ -100,6 +107,7 @@ type World struct {
 	activity    []string
 	holders     int       // different addresses holding at least one lot here
 	lotsOf      *avl.Tree // address -> lots held here
+	settledAt   int64     // tax is settled and paid out up to this block
 }
 
 func newWorld() *World {
@@ -462,6 +470,9 @@ func settleAll(h int64) {
 	}
 	wd.totalTax += collected
 	distribute(collected, h)
+	if h > wd.settledAt {
+		wd.settledAt = h
+	}
 }
 
 func ownedPlot(caller address, i int) (*Plot, error) {
@@ -644,22 +655,38 @@ func decorate(caller address, x, y int, emoji, label string, h int64) error {
 	return nil
 }
 
-// tend is the fast action: the owner works their plot, which grows it and
-// adds a share of the dividend pool for the next period, up to FullCareTends
-// (the shares update at the next distribution). It moves no coins and does not settle
-// tax, so it stays cheap to call often.
+// tend is the fast action: the owner works their plot, which grows it and,
+// if CareGapBlocks have passed since its last counted tend, adds a share of
+// the dividend pool, up to FullCareTends (the shares update at the next
+// distribution). It moves no coins of its own.
+//
+// The first tend in a block settles the tax owed so far and pays it out at
+// the shares every lot held while it built up. Without that, tax waits until
+// the next payout and is split by the shares held then, so a burst of tends
+// just before a payout would take a double share of a whole quiet stretch.
+// Later tends in the same block skip the settle, so tapping stays cheap.
 func tend(caller address, x, y int, h int64) error {
 	i, err := index(x, y)
 	if err != nil {
 		return err
 	}
+	if _, err := ownedPlot(caller, i); err != nil {
+		return err
+	}
+	if wd.settledAt < h {
+		settleAll(h)
+	}
+	// settling may have foreclosed the lot
 	p, err := ownedPlot(caller, i)
 	if err != nil {
 		return err
 	}
 	p.Tends++
 	p.LastTend = h
-	countTend(p, h)
+	if p.LastCare == 0 || h-p.LastCare >= CareGapBlocks {
+		countTend(p, h)
+		p.LastCare = h
+	}
 	wd.totalTends++
 	addCount(tendsBy, caller, 1)
 	return nil

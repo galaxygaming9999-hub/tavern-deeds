@@ -142,6 +142,8 @@ export type Care = {
   full: number
   /** the lot's dividend share as a multiple of an untended lot's: 1 to 2 */
   mult: number
+  /** v7: blocks until the next tend counts toward care (0: it counts now) */
+  wait: number
 }
 
 /**
@@ -153,11 +155,13 @@ export function careOf(p: Plot, height: number, r: Rules): Care | null {
   if (r.fullCareTends && r.baseShares) {
     const recent = recentTends(p, height, r)
     const full = r.fullCareTends
-    return { recent, full, mult: (r.baseShares + Math.min(recent, full)) / r.baseShares }
+    const gap = r.careGapBlocks ?? 0
+    const wait = gap && p.lastCare ? Math.max(0, p.lastCare + gap - height) : 0
+    return { recent, full, mult: (r.baseShares + Math.min(recent, full)) / r.baseShares, wait }
   }
   if (r.tendedShares && r.wiltedShares && r.tendedShares !== r.wiltedShares) {
     const t = p.lastTend > 0 && height - p.lastTend <= r.periodBlocks
-    return { recent: t ? 1 : 0, full: 1, mult: t ? r.tendedShares / r.wiltedShares : 1 }
+    return { recent: t ? 1 : 0, full: 1, mult: t ? r.tendedShares / r.wiltedShares : 1, wait: 0 }
   }
   return null
 }
@@ -191,6 +195,7 @@ export function careLine(c: Care): string {
   if (c.full === 1) return c.recent ? '🌱 Tended: full dividend share' : '🥀 Wilted: half the dividend share. One tend restores it.'
   if (c.recent >= c.full) return `🌱 Full care: ${fmtMult(c.mult)} dividend share. Care fades over a day, so keep tending.`
   if (c.recent === 0) return `🥀 Untended: ${fmtMult(c.mult)} share. Each tend adds 1%, up to 2× at ${c.full} tends in a day.`
+  if (c.wait > 0) return `🌿 ${fmtMult(c.mult)} share from ${c.recent} tends. The next tend counts for care in about ${Math.ceil((c.wait * config.blockSeconds) / 10) * 10} s; tapping sooner still grows your crop.`
   return `🌿 ${fmtMult(c.mult)} dividend share from ${c.recent} tends in the last day. ${c.full - c.recent} more for 2×.`
 }
 

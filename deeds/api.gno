@@ -109,6 +109,8 @@ func renderState(h int64) string {
 	b.WriteString(i64(MaxShares))
 	b.WriteString(`,"fullCareTends":`)
 	b.WriteString(i64(FullCareTends))
+	b.WriteString(`,"careGapBlocks":`)
+	b.WriteString(i64(CareGapBlocks))
 	b.WriteString(`,"palette":[`)
 	for i, e := range Palette {
 		if i > 0 {
@@ -161,6 +163,8 @@ func renderState(h int64) string {
 		b.WriteString(i64(p.TendCur))
 		b.WriteString(`,"tendPrev":`)
 		b.WriteString(i64(p.TendPrev))
+		b.WriteString(`,"lastCare":`)
+		b.WriteString(i64(p.LastCare))
 		b.WriteString(`,"emoji":`)
 		b.WriteString(jstr(p.Emoji))
 		b.WriteString(`,"label":`)
