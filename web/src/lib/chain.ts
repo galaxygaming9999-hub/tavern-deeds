@@ -129,12 +129,12 @@ export async function readWorlds(): Promise<WorldsState> {
 }
 
 /**
- * Older versions of the village, newest first. v5 carries their lifetime
- * record on chain (ImportHistory), but dividends left unclaimed in them can
- * only be collected there.
+ * Older versions of the village the app still reads, newest first, for each
+ * realm it can point at. From v6 on the app reads the live realm alone: its
+ * lifetime record is on chain, and coins left in old versions stay out of the
+ * game, so they cannot flow back into the live village through it.
  */
 export const OLD_REALMS: Record<string, string[]> = {
-  'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
   'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
   'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
 }

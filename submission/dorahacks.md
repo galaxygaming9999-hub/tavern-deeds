@@ -71,7 +71,7 @@ On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries t
 - The faucet's captcha can be flaky. The `?demo` link needs nothing.
 - Each tend costs about 0.013 GNOT in gas.
 - The village is still small: one world, 12 holders.
-- Old versions can't be switched off, so an old holder could still withdraw an old deposit there. Only the deployer's test GNOT is at stake.
+- Old versions can't be switched off. The game no longer reads them, but an old holder could still withdraw an old deposit there directly. The live village is unaffected, and only the deployer's test GNOT is at stake.
 
 ## What's next
 
