@@ -31,24 +31,24 @@ node tools/verify-village.mjs
 
 ## Played on chain
 
-Real players on the Onyx testnet, across every version of the village (v2, v4, v5 and the live v6). The live realm holds the whole record on chain: its `api/state/1` reports the lifetime counts below.
+Real players on the Onyx testnet, across every version of the village (v2, v4, v5 and the live v6), read from the live realm on 8 December 2026. It holds the whole record on chain: its `api/state/1` reports these lifetime counts.
 
 | | |
 |---|---|
-| Transactions | 743 before v6 (439 in v2, 291 in v4, 13 in v5) |
-| Tends | 660 |
-| Buyouts at the holder's price | 11 |
-| Coins moved | 101 GNOT in claims, buys and fees; 47.3 GNOT paid out to holders as tax and fees |
+| Transactions | 749 (439 in v2, 291 in v4, 13 in v5, 6 in v6 so far) |
+| Tends | 666 |
+| Buyouts at the holder's price | 12 |
+| Coins moved | 107 GNOT in claims and buyouts; 52.5 GNOT of tax and claim fees shared with holders (3.7 GNOT of that tax from v2's leftover deposits, see Honest limits) |
 | Now | 12 holders, 44 of 144 lots held in world 1 |
 
 `tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
 
 ```
-PASS  Solvent   holds 13.546131 GNOT; owes at least 13.541877 GNOT (13.541877 GNOT deposits + 0.000000 GNOT dividends to 12 addresses); surplus 0.004254 GNOT is tax accrued but not yet settled
+PASS  Solvent   holds 13.546131 GNOT; owes at least 13.512204 GNOT (13.512204 GNOT deposits + 0.000000 GNOT dividends to 12 addresses); surplus 0.033927 GNOT is tax accrued but not yet settled
 PASS  Seats     world 1: 12/50 holders, 44 lots
 PASS  Lots      44 lots all on the board, within price rules, deposits ≥ 0
 PASS  Migration 44 of 44 imported lots still with their previous owner, all matching the import record (the rest changed hands since)
-PASS  Shares    0 lots hold care shares (0 at full care, 2×); every lot within 100..200; totals add up
+PASS  Shares    1 lot tended in the last day, 0 holding care shares since the last payout; every lot within 100..200 shares; totals add up
 
 All 5 checks pass.
 ```

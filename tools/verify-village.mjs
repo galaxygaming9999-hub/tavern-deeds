@@ -196,7 +196,7 @@ if (R0?.fullCareTends || R0?.tendedShares) {
   }
   const plots = worlds.flatMap((w) => w.plots)
   const detail = R0.fullCareTends
-    ? `${plots.filter((p) => p.shares > R0.baseShares).length} lots hold care shares (${plots.filter((p) => p.shares === R0.maxShares).length} at full care, 2×); every lot within ${R0.baseShares}..${R0.maxShares}; totals add up`
+    ? `${((n) => `${n} ${n === 1 ? 'lot' : 'lots'}`)(plots.filter((p) => (p.recentTends ?? 0) > 0).length)} tended in the last day, ${plots.filter((p) => p.shares > R0.baseShares).length} holding care shares since the last payout; every lot within ${R0.baseShares}..${R0.maxShares} shares; totals add up`
     : `${plots.filter((p) => p.shares === R0.tendedShares).length} tended lots hold ${R0.tendedShares} shares, the rest ${R0.wiltedShares}; totals add up`
   check('Shares', issues.length === 0, issues.length ? issues.join('; ') : detail)
 }
