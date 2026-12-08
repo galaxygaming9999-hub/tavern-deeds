@@ -35,21 +35,22 @@ Real players on the Onyx testnet, across every version of the village (v2, v4 an
 
 | | |
 |---|---|
-| Transactions | 725 before v5 (438 in v2, 287 in v4) |
-| Tends | 645 |
+| Transactions | 730 before v5 (439 in v2, 291 in v4) |
+| Tends | 648 |
 | Buyouts at the holder's price | 11 |
 | Coins moved | 101 GNOT in claims, buys and fees; 47.3 GNOT paid out to holders as tax and fees |
-| Now | 12 holders, 43 of 144 lots held in world 1 |
+| Now | 12 holders, 44 of 144 lots held in world 1 |
 
 `tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
 
 ```
-PASS  Solvent   holds 26.129374 GNOT; owes at least 26.099907 GNOT (13.510019 GNOT deposits + 12.589888 GNOT dividends to 12 addresses)
-PASS  Seats     world 1: 12/50 holders, 43 lots
-PASS  Lots      43 lots all on the board, within price rules, deposits ≥ 0
-PASS  Migration 30 of 34 imported lots still with their v2 owner, all matching the import record
+PASS  Solvent   holds 13.648175 GNOT; owes at least 13.639219 GNOT (13.639219 GNOT deposits + 0.000000 GNOT dividends to 12 addresses); surplus 0.008956 GNOT is tax accrued but not yet settled
+PASS  Seats     world 1: 12/50 holders, 44 lots
+PASS  Lots      44 lots all on the board, within price rules, deposits ≥ 0
+PASS  Migration 44 of 44 imported lots still with their previous owner, all matching the import record (the rest changed hands since)
+PASS  Shares    16 tended lots hold 2 shares, the rest 1; totals add up
 
-All 4 checks pass.
+All 5 checks pass.
 ```
 
 The small surplus is tax that has accrued but not been settled yet. It exits with code 1 if any check fails.
@@ -291,6 +292,8 @@ Gno realms are immutable: once deployed, nobody can edit, pause or delete one, i
 
 **How the move was done.** v4 deployed closed. `web/scripts/snapshot-v2.mjs` read every v2 lot at block 1,678,014 and wrote [`migration/import-lots.txt`](migration/import-lots.txt), which is kept in the repo as the record. The deployer called `Import` with that data and exactly the sum of the deposits, then `Seal`, which opened play and turned `Import` off for good. Every lot was then read back from both realms and compared: all 34 lots and 9 holders match on owner, price, crop, tends, emoji and sign. Deposits differ only by the tax charged since the import. The web app adds v2's history (transaction count, tax paid, volume, buyouts, the activity feed and each player's earnings) to world 1, so the village's record carries on unbroken.
 
+**How the move into v5 was done.** v5 deployed closed. `web/scripts/snapshot.mjs` read every v4 lot at block 1,700,309 and the lifetime record of v2 and v4, and wrote [`migration/v4/`](migration/v4/). The deployer called `Import` with the 44 lots and exactly their 13.648175 GNOT of deposits, `ImportHistory` with the record (730 transactions, 648 tends, and each player's earnings and tends), then `Seal`. The verifier then matched all 44 lots against the import record. Unlike the v4 move, the history now lives in the realm itself: v5's `api/state` and `api/player` report it, and the app adds nothing.
+
 **What could not move, and the limit on it.**
 
 - **Dividends** still waiting in v2 were not copied. They can be claimed only from v2, and the app has a button for that in the Tavern, so nothing is paid twice.
@@ -314,11 +317,12 @@ A review in December 2026 found and fixed these:
 - **The game wallet key is kept unencrypted in the browser** so taps need no pop-up. Keep only testnet GNOT in it, and back it up: clearing browser data deletes it.
 - **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
 - **Every tend costs gas** (about 0.013 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free.
-- **The village is small.** 12 holders and 43 lots in one world, so buyouts are still rare (11 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
+- **The village is small.** 12 holders and 44 lots in one world, so buyouts are still rare (12 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
 - **One leftover from the v2 move.** v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there. The most this can cost is the deployer's 13.1 test GNOT; see [Upgrades](#upgrades).
 - **The full gnoweb picture is heavy.** Drawing all 144 lots takes 672M gas, under a quarter of gnoweb's budget, but it is the slowest page.
 - **Immutable means no hotfixes.** A bug in a deployed version stays there; fixes ship at a new path, as v3, v4 and v5 did.
 - **Each move leaves old deposits behind.** v2 and v4 cannot be switched off, so their holders could still withdraw old deposits there. The deployer funded every deposit again in each new version; only the deployer's test GNOT is at stake.
+- **The lifetime tax total includes v2's leftovers.** Tax is settled lazily, so the v2 deposits left behind kept being taxed after the move, and a late v2 transaction settled about 3.7 GNOT of it. v5's "tax paid" counts every coin of tax paid in any version, that included; `ImportHistory` runs once, so the figure stays.
 - **The time of day is yours, not the chain's.** The sky follows your device's clock and the season its calendar (northern hemisphere). Looks only.
 
 ## Ideas for next
