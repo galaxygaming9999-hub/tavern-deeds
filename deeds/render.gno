@@ -113,7 +113,7 @@ func renderHome() string {
 	if !sealed {
 		out += "> 🚚 **Moving in.** The village is being copied over from the old realm. Play opens in a few minutes.\n\n"
 	}
-	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and a lot tended in the last day earns double a wilted one.\n\n"
+	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and every tend in the last day adds to a lot's share, up to double for " + ufmt.Sprintf("%d", FullCareTends) + " tends.\n\n"
 	if WebAppURL != "" {
 		out += button(WebAppURL, "Play the village", "warning") + " "
 	}
@@ -127,7 +127,7 @@ func renderHome() string {
 	out += "<gno-columns-sep>\n"
 	out += stat("Tax shared so far", fmtGnot(wd.totalTax+wd.totalFees))
 	out += "<gno-columns-sep>\n"
-	out += stat("Earned by a tended lot", fmtGnot(wd.accPerPlot*TendedShares))
+	out += stat("Earned by a fully tended lot", fmtGnot(wd.accPerPlot+wd.accPerCare*FullCareTends))
 	out += "</gno-columns>\n\n"
 
 	// The map: one square per lot, laid out like the board.
@@ -319,14 +319,25 @@ func renderPlot(x, y int) string {
 	out += "| Paid for it | " + fmtGnot(p.PaidFor) + " |\n"
 	out += "| Tax paid | " + fmtGnot(p.TaxPaid+owed) + " |\n"
 	out += "| Unclaimed dividends | " + fmtGnot(unclaimedOf(p)) + " |\n"
-	if tendedAt(p, runtime.ChainHeight()) {
-		out += "| Dividend share | 🌱 tended: 2 shares |\n"
-	} else {
-		out += "| Dividend share | 🥀 wilted: 1 share, tend it to double |\n"
-	}
+	h = runtime.ChainHeight()
+	out += "| Dividend share | " + shareLine(p, h) + " |\n"
 	out += ufmt.Sprintf("| Times sold | %d |\n", p.Sales)
 	out += "\n</gno-details>\n"
 	return out
+}
+
+// shareLine describes p's dividend share at h, as a multiple of an untended lot's.
+func shareLine(p *Plot, h int64) string {
+	s := sharesAt(p, h)
+	r := recentTends(p, h)
+	x := ufmt.Sprintf("%d.%02d×", s/BaseShares, s%BaseShares)
+	if r >= FullCareTends {
+		return "🌱 " + x + ", full care"
+	}
+	if r == 0 {
+		return ufmt.Sprintf("🥀 %s, untended: each tend in the next day adds a little, up to 2× at %d", x, FullCareTends)
+	}
+	return ufmt.Sprintf("🌿 %s from %d tends in the last day; full care at %d", x, r, FullCareTends)
 }
 
 // WebAppURL is the playable web client. Empty hides the link.
@@ -361,7 +372,7 @@ func renderHow() string {
 	out += "<gno-columns>\n"
 	out += "<gno-frame>\n### 4. Get bought out\n\nAnyone can buy your lot at your price. You get the price and your unused deposit back.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
-	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders. A lot tended in the last day holds 2 shares, a wilted one 1. Claim yours any time.\n</gno-frame>\n"
+	out += "<gno-frame>\n### 5. Share the tax\n\nAll tax goes to holders. Every lot holds a share; each tend in the last day adds a hundredth more, up to double at " + ufmt.Sprintf("%d", FullCareTends) + " tends. Care fades over a day. Claim yours any time.\n</gno-frame>\n"
 	out += "<gno-columns-sep>\n"
 	out += "<gno-frame>\n### 6. Keep it funded\n\nWhen a deposit runs dry the lot is foreclosed and goes back to empty.\n</gno-frame>\n"
 	out += "</gno-columns>\n\n"

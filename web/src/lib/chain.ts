@@ -19,8 +19,13 @@ export type Plot = {
   lastTend: number
   emoji: string
   label: string
-  /** v5: its shares of the dividend pool (2 tended, 1 wilted) at the last payout. */
+  /** v5+: its shares of the dividend pool at the last payout. */
   shares?: number
+  /** v6: tends over the last period, and the counts behind it (care fades over a day). */
+  recentTends?: number
+  tendDay?: number
+  tendCur?: number
+  tendPrev?: number
 }
 
 export type Rules = {
@@ -30,9 +35,13 @@ export type Rules = {
   taxBps: number
   periodBlocks: number
   minDepositPeriods: number
-  /** v5: shares a lot tended within the last period holds, and a wilted one. Absent before v5. */
+  /** v5: shares a lot tended within the last period holds, and a wilted one. */
   tendedShares?: number
   wiltedShares?: number
+  /** v6: every lot holds baseShares plus one per tend in the last period, up to maxShares at fullCareTends. */
+  baseShares?: number
+  maxShares?: number
+  fullCareTends?: number
   palette: string[]
 }
 
@@ -125,6 +134,7 @@ export async function readWorlds(): Promise<WorldsState> {
  * only be collected there.
  */
 export const OLD_REALMS: Record<string, string[]> = {
+  'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
   'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4', 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
   'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4': ['gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'],
 }

@@ -14,8 +14,8 @@
 //      negative deposit and no two lots on one square.
 //   4. Migration: every lot that has not changed hands since it moved in from
 //      the previous version still has the owner in its import record.
-//   5. Shares (v5): the world's dividend shares add up over its lots, and every
-//      lot holds 2 shares or 1.
+//   5. Shares (v5+): the world's dividend shares add up over its lots, and every
+//      lot holds a share the rules allow (v6: base to double; v5: 2 or 1).
 // Exit code 0 when every check passes, 1 otherwise.
 
 import { createHash } from 'node:crypto'
@@ -23,11 +23,12 @@ import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5'
+const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6'
 const RPC = process.argv[3] ?? 'https://rpc.onyx.testnets.gno.land'
-// The import record each version was filled from: v5 from v4 (migration/v4),
-// v4 from v2 (migration/).
-const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', REALM.endsWith('/v5') ? 'v4' : '')
+// The import record each version was filled from: v6 from v5 (migration/v5),
+// v5 from v4 (migration/v4), v4 from v2 (migration/).
+const FROM = { v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? ''
+const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', FROM)
 const IMPORT = join(MIGRATION, 'import-lots.txt')
 const SNAPSHOT_HEIGHT = existsSync(join(MIGRATION, 'snapshot.json'))
   ? JSON.parse(readFileSync(join(MIGRATION, 'snapshot.json'), 'utf8')).height
@@ -180,20 +181,24 @@ if (existsSync(IMPORT)) {
   check('Migration', moved.length === 0, moved.length ? moved.join('; ') : `${kept} of ${rows.length} imported lots still with their previous owner, all matching the import record (the rest changed hands since)`)
 }
 
-// 5. shares (v5: tended lots hold 2 shares of the dividend pool, wilted ones 1)
-if (worlds[0]?.rules?.tendedShares) {
+// 5. shares (v6: base to double by care; v5: tended lots 2 shares, wilted 1)
+const R0 = worlds[0]?.rules
+if (R0?.fullCareTends || R0?.tendedShares) {
   const issues = []
+  const allowed = (r, s) => (r.fullCareTends ? s >= r.baseShares && s <= r.maxShares : s === r.tendedShares || s === r.wiltedShares)
   for (const w of worlds) {
-    const r = w.rules
     let sum = 0
     for (const p of w.plots) {
       sum += p.shares
-      if (p.shares !== r.tendedShares && p.shares !== r.wiltedShares) issues.push(`world ${w.world} (${p.x},${p.y}) holds ${p.shares} shares`)
+      if (!allowed(w.rules, p.shares)) issues.push(`world ${w.world} (${p.x},${p.y}) holds ${p.shares} shares`)
     }
     if (sum !== w.shares) issues.push(`world ${w.world}: counts ${w.shares} shares, its lots hold ${sum}`)
   }
-  const tended = worlds.flatMap((w) => w.plots).filter((p) => p.shares === worlds[0].rules.tendedShares).length
-  check('Shares', issues.length === 0, issues.length ? issues.join('; ') : `${tended} tended lots hold ${worlds[0].rules.tendedShares} shares, the rest ${worlds[0].rules.wiltedShares}; totals add up`)
+  const plots = worlds.flatMap((w) => w.plots)
+  const detail = R0.fullCareTends
+    ? `${plots.filter((p) => p.shares > R0.baseShares).length} lots hold care shares (${plots.filter((p) => p.shares === R0.maxShares).length} at full care, 2×); every lot within ${R0.baseShares}..${R0.maxShares}; totals add up`
+    : `${plots.filter((p) => p.shares === R0.tendedShares).length} tended lots hold ${R0.tendedShares} shares, the rest ${R0.wiltedShares}; totals add up`
+  check('Shares', issues.length === 0, issues.length ? issues.join('; ') : detail)
 }
 
 // ---- report ----

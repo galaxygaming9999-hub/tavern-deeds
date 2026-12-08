@@ -8,9 +8,10 @@ import {
   fmtGnot,
   nextGoal,
   goalFrom,
-  isTended,
+  careOf,
+  careLine,
+  fmtMult,
   sharesRule,
-  blocksTillWilt,
   tendRank,
   growthStage,
   HAT_NAMES,
@@ -209,6 +210,7 @@ function OwnerLine({ p }: { p: Plot }) {
 function PlotStats({ p, board }: { p: Plot; board: BoardState }) {
   const r = board.rules
   const wilted = isWilted(p, board.height, r)
+  const care = careOf(p, board.height, r)
   return (
     <Rows
       rows={[
@@ -216,8 +218,17 @@ function PlotStats({ p, board }: { p: Plot; board: BoardState }) {
         ['Tax per day', fmtGnot(periodTax(p.price, r))],
         ['Deposit left', `${fmtGnot(p.deposit)} (~${blocksToTime(blocksLeft(p, r))})`],
         ['Crop', `${cropName(p.tends)}${wilted ? ', wilting' : ''} · ${p.tends} ${p.tends === 1 ? 'tend' : 'tends'}`],
-        ...(sharesRule(r)
-          ? [['Dividend share', isTended(p, board.height, r) ? `🌱 Full (${r.tendedShares} shares)` : `🥀 Half (${r.wiltedShares} share)`] as [string, ReactNode]]
+        ...(care
+          ? [
+              [
+                'Dividend share',
+                care.full === 1
+                  ? care.recent
+                    ? '🌱 Full (tended)'
+                    : '🥀 Half (wilted)'
+                  : `${fmtMult(care.mult)} · ${Math.min(care.recent, care.full)}/${care.full} tends in the last day`,
+              ] as [string, ReactNode],
+            ]
           : []),
         ['Paid for it', fmtGnot(p.paidFor)],
         ['Tax paid so far', fmtGnot(p.taxPaid)],
@@ -356,7 +367,7 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
   const loc = { x, y }
   const next = nextGoal(p.tends)
   const from = goalFrom(p.tends)
-  const tended = isTended(p, board.height, r)
+  const care = careOf(p, board.height, r)
   const golden = stage >= 4
   const rank = tendRank(p, board.plots)
   return (
@@ -383,14 +394,21 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
           {tend?.inFlight ? `Tend · ${tend.inFlight} sending` : 'Tend'} <span className="hidden sm:inline">(Space)</span>
         </GoldButton>
         {tend && <TendStatus s={tend} className="mt-2" />}
-        {sharesRule(r) && (
-          <p className={`mt-2 text-xs ${tended ? 'text-moss' : 'text-amber'}`}>
-            {tended
-              ? `🌱 Tended: this lot earns the full dividend share for ${blocksToTime(blocksTillWilt(p, board.height, r))} more.`
-              : '🥀 Wilted: this lot earns half a share. One tend restores the full share for a day.'}
-          </p>
+        {care && (
+          <>
+            <p className={`mt-2 text-xs ${care.recent >= care.full ? 'text-moss' : 'text-amber'}`}>{careLine(care)}</p>
+            {care.full > 1 && (
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-[2px] bg-black/40" title="Care: tends in the last day">
+                <div className="h-full bg-moss transition-all" style={{ width: `${Math.min(100, (care.recent / care.full) * 100)}%` }} />
+              </div>
+            )}
+          </>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Gas only, no coins. One tend a day keeps the full share; more tends raise your level.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {care && care.full > 1
+            ? `Gas only, no coins. Each tend in the last day adds 1% to this lot's dividend share, up to 2× at ${care.full}; care fades over a day.`
+            : 'Gas only, no coins. Tends raise your level.'}
+        </p>
       </div>
       <PlotStats p={p} board={board} />
       <Tabs defaultValue="price">
@@ -470,7 +488,9 @@ export function TavernPanel({ board, player, me, act, onClose, onNeedWallet }: {
       <div className="grid gap-5">
         <p className="text-[13.5px] leading-relaxed text-muted-foreground">
           {sharesRule(board.rules)
-            ? 'Every coin of tax and every claim fee is shared between the held lots: a lot tended in the last day holds 2 shares, a wilted one 1. Your share builds up here until you collect it.'
+            ? board.rules.fullCareTends
+              ? `Every coin of tax and every claim fee is shared between the held lots by care: each lot earns one share, plus 1% more for each tend in the last day, up to double at ${board.rules.fullCareTends} tends. Your share builds up here until you collect it.`
+              : 'Every coin of tax and every claim fee is shared between the held lots: a lot tended in the last day holds 2 shares, a wilted one 1. Your share builds up here until you collect it.'
             : 'Every coin of tax and every claim fee is split equally between the lots that are held. Your share builds up here until you collect it.'}
         </p>
         <div className="rounded-[4px] bg-black/25 p-3">

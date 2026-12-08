@@ -72,7 +72,12 @@ export function useNotices(board: BoardState | null, address: string | null, pla
       }
       if (sharesRule(r) && p.tends > 0 && !isTended(p, board.height, r) && !warned.current.has('wilt:' + at)) {
         warned.current.add('wilt:' + at)
-        toast(`🥀 Lot (${p.x}, ${p.y}) has wilted and earns half a dividend share. One tend restores it.`, { duration: 7000 })
+        toast(
+          r.fullCareTends
+            ? `🥀 Lot (${p.x}, ${p.y}) has gone a day untended and earns the base share. Tending raises it again, up to 2×.`
+            : `🥀 Lot (${p.x}, ${p.y}) has wilted and earns half a dividend share. One tend restores it.`,
+          { duration: 7000 },
+        )
       }
       if (isTended(p, board.height, r)) warned.current.delete('wilt:' + at)
     }

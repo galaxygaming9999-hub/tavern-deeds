@@ -123,7 +123,7 @@ func TestParseLots(t *testing.T) {
 	good := lotLine(0, 0, a, 1_000_000, 1, 0, "🏠", "")
 	cases := []struct{ data, err string }{
 		{"", "no lots to import"},
-		{"1,2,3", "lot 1: want 13 fields, got 3"},
+		{"1,2,3", "lot 1: want 13 or 16 fields, got 3"},
 		{good + ";" + good, "lot 2: (0,0) appears twice"},
 		{lotLine(12, 0, a, 1_000_000, 1, 0, "🏠", ""), "lot 1: "},
 		{lotLine(0, 0, a, 10, 1, 0, "🏠", ""), "lot 1: "},

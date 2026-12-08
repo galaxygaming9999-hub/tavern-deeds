@@ -64,7 +64,7 @@ export const STAGE_NEXT = [1, 3, 10, 30, Infinity]
  * Harvest levels never end. Level 1 is Golden, at 30 tends; each level after
  * costs 10 more tends than the one before: 30, 70, 120, 180, 250, 330, …
  * Read from the tends the realm counts. The money side of tending is the
- * realm's: a lot tended within the last day earns 2 dividend shares.
+ * realm's: each tend in the last day adds to a lot's dividend share (careOf).
  */
 export function levelAt(level: number): number {
   const k = level - 1
@@ -120,13 +120,60 @@ export function isWilted(p: Plot, height: number, r: Rules): boolean {
   return p.tends > 0 && height - p.lastTend > r.periodBlocks
 }
 
+/** Tends over the last period at a height, as the realm counts them (v6 recentTends). */
+export function recentTends(p: Plot, height: number, r: Rules): number {
+  if (p.tendDay === undefined) return p.recentTends ?? 0
+  const P = r.periodBlocks
+  const day = Math.floor(height / P)
+  let cur = 0
+  let prev = 0
+  if (p.tendDay === day) {
+    cur = p.tendCur ?? 0
+    prev = p.tendPrev ?? 0
+  } else if (p.tendDay === day - 1) prev = p.tendCur ?? 0
+  else return 0
+  return cur + Math.floor((prev * (P - (height % P))) / P)
+}
+
+export type Care = {
+  /** tends counted toward the share (v5: 1 when tended) */
+  recent: number
+  /** tends for the full share */
+  full: number
+  /** the lot's dividend share as a multiple of an untended lot's: 1 to 2 */
+  mult: number
+}
+
 /**
- * Whether a lot holds the full dividend share (v5): tended within the last
- * period. Older realms split dividends equally, so it is always true there.
+ * A lot's care and dividend share. v6: one more share per tend in the last
+ * day, up to 2× at fullCareTends; v5: 2× when tended within a day. Null
+ * before v5, where every lot earns the same.
+ */
+export function careOf(p: Plot, height: number, r: Rules): Care | null {
+  if (r.fullCareTends && r.baseShares) {
+    const recent = recentTends(p, height, r)
+    const full = r.fullCareTends
+    return { recent, full, mult: (r.baseShares + Math.min(recent, full)) / r.baseShares }
+  }
+  if (r.tendedShares && r.wiltedShares && r.tendedShares !== r.wiltedShares) {
+    const t = p.lastTend > 0 && height - p.lastTend <= r.periodBlocks
+    return { recent: t ? 1 : 0, full: 1, mult: t ? r.tendedShares / r.wiltedShares : 1 }
+  }
+  return null
+}
+
+/** "1.37×" */
+export function fmtMult(m: number): string {
+  return `${m.toFixed(2)}×`
+}
+
+/**
+ * Whether a lot has any care counting toward its share. Older realms split
+ * dividends equally, so it is always true there.
  */
 export function isTended(p: Plot, height: number, r: Rules): boolean {
-  if (!r.tendedShares) return true
-  return p.lastTend > 0 && height - p.lastTend <= r.periodBlocks
+  const c = careOf(p, height, r)
+  return !c || c.recent > 0
 }
 
 /** Blocks until a tended lot drops to the wilted share; 0 when already there. */
@@ -134,9 +181,17 @@ export function blocksTillWilt(p: Plot, height: number, r: Rules): number {
   return p.lastTend > 0 ? Math.max(0, p.lastTend + r.periodBlocks - height) : 0
 }
 
-/** True when the realm pays tended lots more (v5 and the demo). */
+/** True when the realm pays tended lots more (v5, v6 and the demo). */
 export function sharesRule(r: Rules): boolean {
-  return !!r.tendedShares && r.tendedShares !== r.wiltedShares
+  return !!r.fullCareTends || (!!r.tendedShares && r.tendedShares !== r.wiltedShares)
+}
+
+/** One line on a lot's share, for its holder. */
+export function careLine(c: Care): string {
+  if (c.full === 1) return c.recent ? '🌱 Tended: full dividend share' : '🥀 Wilted: half the dividend share. One tend restores it.'
+  if (c.recent >= c.full) return `🌱 Full care: ${fmtMult(c.mult)} dividend share. Care fades over a day, so keep tending.`
+  if (c.recent === 0) return `🥀 Untended: ${fmtMult(c.mult)} share. Each tend adds 1%, up to 2× at ${c.full} tends in a day.`
+  return `🌿 ${fmtMult(c.mult)} dividend share from ${c.recent} tends in the last day. ${c.full - c.recent} more for 2×.`
 }
 
 export function shortAddr(a: string): string {

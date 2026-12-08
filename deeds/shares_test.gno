@@ -6,8 +6,9 @@ import (
 	"gno.land/p/nt/testutils/v0"
 )
 
-// shares_test.gno checks v5's rule: a lot tended in the last period holds
-// TendedShares of the dividend pool, a wilted or never-tended lot WiltedShares.
+// shares_test.gno checks the sliding share: every lot holds BaseShares of the
+// dividend pool plus one for each tend in the last period, up to
+// FullCareTends, so full care earns twice what an untended lot does.
 
 func checkShares(t *testing.T) {
 	t.Helper()
@@ -15,6 +16,9 @@ func checkShares(t *testing.T) {
 	for _, p := range wd.plots {
 		if p != nil {
 			sum += p.Shares
+			if p.Shares < BaseShares || p.Shares > MaxShares {
+				t.Fatalf("a lot holds %d shares, outside %d..%d", p.Shares, BaseShares, MaxShares)
+			}
 		}
 	}
 	if sum != wd.shares {
@@ -22,73 +26,111 @@ func checkShares(t *testing.T) {
 	}
 }
 
-func TestTendedLotsEarnDouble(t *testing.T) {
+func tendTimes(t *testing.T, who address, x, y, n int, h int64) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		if err := tend(who, x, y, h); err != nil {
+			t.Fatal(err.Error())
+		}
+	}
+}
+
+// earnings has alice and bob hold one lot each, alice tend hers aliceTends
+// times and bob his bobTends times, then carol's claim pays a fee to both.
+// It returns what alice and bob earned beyond alice's own first fee.
+func earnings(t *testing.T, aliceTends, bobTends int) (int64, int64) {
+	t.Helper()
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
 	mustBuy(t, l, bob, 1, 0, 5*gnot, 2*gnot, 10) // alice gets bob's 1 GNOT fee
-	if err := tend(alice, 0, 0, 20); err != nil {
-		t.Fatal(err.Error())
-	}
-	// Carol's 1 GNOT fee is split by shares: alice 2, bob 1.
+	tendTimes(t, alice, 0, 0, aliceTends, 20)
+	tendTimes(t, bob, 1, 0, bobTends, 20)
 	mustBuy(t, l, carol, 2, 0, 5*gnot, 2*gnot, 30)
-	a, b := pendingFor(alice), pendingFor(bob)
-	// Alice also has her own first fee (2 GNOT, held as dust until bob came);
-	// beyond it, she earns twice what bob does, from the fee and the tax.
-	if d := (a - 2*gnot) - 2*b; d < -1 || d > 1 || b < 333_333 {
-		t.Fatalf("want alice to earn twice bob's share, got %d and %d", a-2*gnot, b)
-	}
 	checkShares(t)
 	checkSolvent(t, l)
-
-	// A period later alice's lot has wilted: the next fee is split equally,
-	// three ways now that carol holds a lot.
-	h := 20 + PeriodBlocks + 1
-	settleAll(h)
-	before := pendingFor(alice)
-	beforeCarol := pendingFor(carol)
-	mustBuy(t, l, alice, 3, 0, 5*gnot, 2*gnot, h)
-	if got := pendingFor(alice) - before; got != pendingFor(carol)-beforeCarol {
-		t.Fatalf("a wilted lot should earn like a never-tended one: alice +%d, carol +%d", got, pendingFor(carol)-beforeCarol)
-	}
-	checkShares(t)
-	checkSolvent(t, l)
+	// alice's own first claim fee waited as dust until bob came, so it is hers
+	return pendingFor(alice) - 2*gnot, pendingFor(bob)
 }
 
-func TestTendingMoreEarnsNothingExtra(t *testing.T) {
+// near allows for the remainder below one ugnot per care share that each
+// payout carries forward as dust (at most a few hundred ugnot here).
+func near(a, b int64) bool {
+	d := a - b
+	return d >= -300 && d <= 300
+}
+
+func TestFullCareEarnsDouble(t *testing.T) {
+	a, b := earnings(t, int(FullCareTends), 0)
+	if !near(a, 2*b) || b < 333_000 {
+		t.Fatalf("full care should earn twice an untended lot, got %d and %d", a, b)
+	}
+}
+
+func TestShareSlidesWithTends(t *testing.T) {
+	a, b := earnings(t, 50, 0)
+	if !near(2*a, 3*b) {
+		t.Fatalf("50 tends should earn 1.5 times an untended lot, got %d and %d", a, b)
+	}
+	if s := wd.plots[0].Shares; s != BaseShares+50 {
+		t.Fatalf("50 tends: want %d shares, got %d", BaseShares+50, s)
+	}
+}
+
+func TestCareBeyondFullEarnsNothingExtra(t *testing.T) {
+	a, b := earnings(t, int(FullCareTends), 250)
+	if !near(a, b) {
+		t.Fatalf("100 tends and 250 tends should earn the same, got %d and %d", a, b)
+	}
+}
+
+func TestCareFadesOverADay(t *testing.T) {
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
-	mustBuy(t, l, bob, 1, 0, 5*gnot, 2*gnot, 10)
-	tend(alice, 0, 0, 11)
-	for i := 0; i < 50; i++ {
-		tend(bob, 1, 0, int64(12+i))
+	tendTimes(t, alice, 0, 0, 100, 100)
+	p := wd.plots[0]
+	cases := []struct {
+		h    int64
+		want int64
+	}{
+		{100, 200},
+		{PeriodBlocks - 1, 200},
+		{PeriodBlocks, 200},                  // a new period: all 100 still within the last period
+		{PeriodBlocks + PeriodBlocks/2, 150}, // half of it has slipped out
+		{2*PeriodBlocks - 1, 100},
+		{2 * PeriodBlocks, 100},
+		{5 * PeriodBlocks, 100},
 	}
-	before := pendingFor(alice)
-	beforeBob := pendingFor(bob)
-	mustBuy(t, l, carol, 2, 0, 5*gnot, 2*gnot, 100)
-	if pendingFor(alice)-before != pendingFor(bob)-beforeBob {
-		t.Fatalf("one tend and fifty tends should earn the same share")
+	for _, c := range cases {
+		if got := sharesAt(p, c.h); got != c.want {
+			t.Fatalf("at block %d: want %d shares, got %d", c.h, c.want, got)
+		}
 	}
-	checkSolvent(t, l)
+	// tending in the next period counts on top of what is left of the last
+	h := PeriodBlocks + PeriodBlocks/2
+	tendTimes(t, alice, 0, 0, 30, h)
+	if got := sharesAt(p, h); got != 180 {
+		t.Fatalf("50 left plus 30 new: want 180 shares, got %d", got)
+	}
 }
 
-func TestNewHolderStartsWilted(t *testing.T) {
+func TestNewHolderStartsUntended(t *testing.T) {
 	resetState()
 	l := &ledger{}
 	mustBuy(t, l, alice, 0, 0, 5*gnot, 2*gnot, 10)
-	tend(alice, 0, 0, 11)
-	// Bob buys alice's tended lot: the shares belong to the care, not the land.
+	tendTimes(t, alice, 0, 0, 80, 11)
+	// Bob buys alice's tended lot: the care belongs to the holder, not the land.
 	mustBuy(t, l, bob, 0, 0, 6*gnot, 7*gnot, 12)
-	if p := wd.plots[0]; p.Shares != WiltedShares || p.Tends != 0 {
-		t.Fatalf("a new holder should start with %d share and no tends, got %d and %d", WiltedShares, p.Shares, p.Tends)
+	if p := wd.plots[0]; p.Shares != BaseShares || p.Tends != 0 || recentTends(p, 12) != 0 {
+		t.Fatalf("a new holder should start with %d shares and no tends, got %d and %d", BaseShares, p.Shares, p.Tends)
 	}
 	checkShares(t)
 	checkSolvent(t, l)
 }
 
-// TestSolvencyWithTends is the churn test with tending mixed in and gaps long
-// enough for lots to wilt, checking the shares and the books after every step.
+// TestSolvencyWithTends is the churn test with varied tending and gaps long
+// enough for care to fade, checking the shares and the books after every step.
 func TestSolvencyWithTends(t *testing.T) {
 	resetState()
 	l := &ledger{}
@@ -114,10 +156,10 @@ func TestSolvencyWithTends(t *testing.T) {
 			}
 			mustBuy(t, l, who, x, y, price, cost+MinDeposit(price)+int64(step%4)*gnot, h)
 		case 3, 4:
-			// tend every lot this player holds
+			// tend every lot this player holds a varying number of times
 			for k, p := range wd.plots {
 				if p != nil && p.Owner == who {
-					tend(who, k%Size, k/Size, h)
+					tendTimes(t, who, k%Size, k/Size, step%61, h)
 				}
 			}
 		case 5:
@@ -137,19 +179,19 @@ func TestSolvencyWithTends(t *testing.T) {
 	}
 }
 
-func TestImportKeepsTendedShares(t *testing.T) {
+func TestImportCarriesCare(t *testing.T) {
 	resetState()
 	sealed = false
 	defer func() { sealed = true }()
-	// lastTend 90 is within a period of block 100; lastTend 0 means never tended.
+	// a carries 40 tends this period; b comes from a realm without care counts.
 	a, b := testutils.TestAddress("share-a"), testutils.TestAddress("share-b")
-	data := "0,0," + a.String() + ",5000000,300000,1000000,0,50,0,4,90,0,;" +
-		"1,0," + b.String() + ",5000000,300000,1000000,0,50,0,0,0,0,"
+	data := "0,0," + a.String() + ",5000000,300000,1000000,0,50,0,40,90,0,,0,40,0;" +
+		"1,0," + b.String() + ",5000000,300000,1000000,0,50,0,7,90,0,"
 	if _, err := importLots(Admin, data, 600_000, 100); err != nil {
 		t.Fatal(err.Error())
 	}
-	if wd.plots[0].Shares != TendedShares || wd.plots[1].Shares != WiltedShares {
-		t.Fatalf("imported shares: want %d and %d, got %d and %d", TendedShares, WiltedShares, wd.plots[0].Shares, wd.plots[1].Shares)
+	if wd.plots[0].Shares != BaseShares+40 || wd.plots[1].Shares != BaseShares {
+		t.Fatalf("imported shares: want %d and %d, got %d and %d", BaseShares+40, BaseShares, wd.plots[0].Shares, wd.plots[1].Shares)
 	}
 	checkShares(t)
 }

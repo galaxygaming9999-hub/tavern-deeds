@@ -34,12 +34,15 @@ type importedLot struct {
 	lastTend int64
 	emoji    string
 	label    string
+	tendDay  int64 // care counts; zero when the old realm did not keep them
+	tendCur  int64
+	tendPrev int64
 }
 
-// parseLots reads the import format: lots separated by ";", each with 13
+// parseLots reads the import format: lots separated by ";", each with 13 or 16
 // fields separated by ",":
 //
-//	x,y,owner,price,deposit,paidFor,taxPaid,acquired,sales,tends,lastTend,emoji,label
+//	x,y,owner,price,deposit,paidFor,taxPaid,acquired,sales,tends,lastTend,emoji,label[,tendDay,tendCur,tendPrev]
 //
 // emoji is an index into Palette, so the data is plain ASCII. Labels can never
 // hold "," or ";" (sanitizeLabel allows neither).
@@ -52,8 +55,18 @@ func parseLots(data string) ([]importedLot, error) {
 			continue
 		}
 		f := strings.Split(rec, ",")
-		if len(f) != 13 {
-			return nil, errors.New(ufmt.Sprintf("lot %d: want 13 fields, got %d", n+1, len(f)))
+		if len(f) != 13 && len(f) != 16 {
+			return nil, errors.New(ufmt.Sprintf("lot %d: want 13 or 16 fields, got %d", n+1, len(f)))
+		}
+		var care [3]int64
+		if len(f) == 16 {
+			for k := 0; k < 3; k++ {
+				v, err := strconv.ParseInt(f[13+k], 10, 64)
+				if err != nil || v < 0 {
+					return nil, errors.New(ufmt.Sprintf("lot %d: field %d is not a whole number", n+1, 14+k))
+				}
+				care[k] = v
+			}
 		}
 		var nums [12]int64
 		for k := 0; k < 12; k++ {
@@ -91,6 +104,7 @@ func parseLots(data string) ([]importedLot, error) {
 			i: i, owner: owner, price: nums[3], deposit: nums[4], paidFor: nums[5], taxPaid: nums[6],
 			acquired: nums[7], sales: int(nums[8]), tends: int(nums[9]), lastTend: nums[10],
 			emoji: Palette[nums[11]], label: sanitizeLabel(f[12]),
+			tendDay: care[0], tendCur: care[1], tendPrev: care[2],
 		})
 	}
 	if len(out) == 0 {
@@ -140,6 +154,7 @@ func importLots(caller address, data string, sent, h int64) (int, error) {
 			PaidFor: l.paidFor, TaxPaid: l.taxPaid,
 			Acquired: l.acquired, Sales: l.sales, Emoji: l.emoji, Label: l.label,
 			Tends: l.tends, LastTend: l.lastTend,
+			TendDay: l.tendDay, TendCur: l.tendCur, TendPrev: l.tendPrev,
 		}, h)
 		wd.totalTends += l.tends
 		addCount(tendsBy, l.owner, l.tends)

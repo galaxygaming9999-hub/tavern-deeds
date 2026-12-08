@@ -87,38 +87,47 @@ function expectErr(fn: () => unknown, part: string): boolean {
   r.enter(0)
   check('one world at a time', expectErr(() => r.buy(alice, 9, 9, 5 * G, 2 * G, 2 * G, 10), 'one world at a time'))
 }
-{ // TestTendedLotsEarnDouble (shares_test.gno)
+const earnings = (aliceTends: number, bobTends: number) => {
   const r = T.realm()
   r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
   r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 10)
-  r.tend(alice, 0, 0, 20)
+  for (let i = 0; i < aliceTends; i++) r.tend(alice, 0, 0, 20)
+  for (let i = 0; i < bobTends; i++) r.tend(bob, 1, 0, 20)
   r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, 30)
-  const a = r.pendingFor(alice) - 2 * G
-  const b = r.pendingFor(bob)
-  check('a tended lot earns twice a wilted one', Math.abs(a - 2 * b) <= 1 && b >= 333_333, `${a} vs ${b}`)
-  const h = 20 + T.PERIOD + 1
-  r.settleAll(h)
-  const ba = r.pendingFor(alice), bc = r.pendingFor(carol)
-  r.buy(alice, 3, 0, 5 * G, 2 * G, 2 * G, h)
-  check('a lot wilts after a period', r.pendingFor(alice) - ba === r.pendingFor(carol) - bc)
+  return [r.pendingFor(alice) - 2 * G, r.pendingFor(bob), r] as const
 }
-{ // TestTendingMoreEarnsNothingExtra
+const near = (a: number, b: number) => Math.abs(a - b) <= 300
+{ // TestFullCareEarnsDouble (shares_test.gno)
+  const [a, b] = earnings(100, 0)
+  check('full care earns twice an untended lot', near(a, 2 * b) && b >= 333_000, `${a} vs ${b}`)
+}
+{ // TestShareSlidesWithTends
+  const [a, b, r] = earnings(50, 0)
+  check('50 tends earn 1.5 times', near(2 * a, 3 * b), `${a} vs ${b}`)
+  check('50 tends hold 150 shares', r.wd.plots[0]!.shares === 150)
+}
+{ // TestCareBeyondFullEarnsNothingExtra
+  const [a, b] = earnings(100, 250)
+  check('tends past full care earn nothing extra', near(a, b), `${a} vs ${b}`)
+}
+{ // TestCareFadesOverADay
   const r = T.realm()
   r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
-  r.buy(bob, 1, 0, 5 * G, 2 * G, 2 * G, 10)
-  r.tend(alice, 0, 0, 11)
-  for (let i = 0; i < 50; i++) r.tend(bob, 1, 0, 12 + i)
-  const ba = r.pendingFor(alice), bb = r.pendingFor(bob)
-  r.buy(carol, 2, 0, 5 * G, 2 * G, 2 * G, 100)
-  check('fifty tends earn the same share as one', r.pendingFor(alice) - ba === r.pendingFor(bob) - bb)
+  for (let i = 0; i < 100; i++) r.tend(alice, 0, 0, 100)
+  const p = r.wd.plots[0]!
+  const P = T.PERIOD
+  const want: [number, number][] = [[100, 200], [P - 1, 200], [P, 200], [P + P / 2, 150], [2 * P - 1, 100], [2 * P, 100]]
+  check('care fades over a day', want.every(([h, s]) => r.sharesAt(p, h) === s), want.map(([h]) => r.sharesAt(p, h)).join(','))
+  for (let i = 0; i < 30; i++) r.tend(alice, 0, 0, P + P / 2)
+  check('new tends add to what is left', r.sharesAt(p, P + P / 2) === 180)
 }
-{ // TestNewHolderStartsWilted
+{ // TestNewHolderStartsUntended
   const r = T.realm()
   r.buy(alice, 0, 0, 5 * G, 2 * G, 2 * G, 10)
-  r.tend(alice, 0, 0, 11)
+  for (let i = 0; i < 80; i++) r.tend(alice, 0, 0, 11)
   r.buy(bob, 0, 0, 6 * G, 7 * G, 7 * G, 12)
   const p = r.wd.plots[0]!
-  check('a new holder starts wilted', p.shares === 1 && p.tends === 0)
+  check('a new holder starts untended', p.shares === 100 && p.tends === 0 && p.tendCur === 0)
   const sum = r.wd.plots.reduce((n, q) => n + (q ? q.shares : 0), 0)
   check('world shares add up', sum === r.wd.shares)
 }

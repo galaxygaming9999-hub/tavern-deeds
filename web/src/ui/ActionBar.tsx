@@ -1,5 +1,5 @@
 import type { BoardState, PlayerState } from '@/lib/chain'
-import { blocksToTime, blocksTillWilt, cropName, fmtGnot, isTended, nextGoal, sharesRule, shortAddr, tendRank } from '@/lib/econ'
+import { careOf, cropName, fmtGnot, fmtMult, nextGoal, shortAddr, tendRank } from '@/lib/econ'
 import { TendStatus, type TendState } from './TendStatus'
 import type { Focus } from '@/game/engine'
 import { cn } from '@/lib/utils'
@@ -62,15 +62,18 @@ export function ActionBar({
       const next = nextGoal(p.tends)
       const goal = `${next - p.tends} more to ${p.tends >= 30 ? 'the next level' : 'the next stage'}`
       const r = board.rules
-      const share = !sharesRule(r)
+      const care = careOf(p, board.height, r)
+      const share = !care
         ? ''
-        : isTended(p, board.height, r)
-          ? ` · full dividend share for ${blocksToTime(blocksTillWilt(p, board.height, r))}`
-          : ' · wilted: half dividend share, tend once to double it'
+        : care.full === 1
+          ? care.recent
+            ? ' · full dividend share'
+            : ' · wilted: half dividend share, tend once to double it'
+          : ` · dividend share ${fmtMult(care.mult)} (${Math.min(care.recent, care.full)}/${care.full} tends today)`
       title = `Your lot (${focus.x}, ${focus.y}) · ${crop}`
       titleShort = `${crop} · yours`
       detail = `Priced at ${fmtGnot(p.price)} · ${tends}, ${goal}${share} · #${tendRank(p, board.plots)} by tends.`
-      detailShort = sharesRule(r) && !isTended(p, board.height, r) ? 'Wilted: tend to double your dividends' : `${tends} · ${goal}`
+      detailShort = care && care.recent < care.full ? `Share ${fmtMult(care.mult)} · ${care.full - care.recent} tends to 2×` : `${tends} · ${goal}`
       tendLine = true
       primary = { label: tend?.inFlight ? `Tend · ${tend.inFlight}` : 'Tend', key: 'Space', run: onTend }
       secondary = { label: 'Manage', key: 'E', run: onInteract }

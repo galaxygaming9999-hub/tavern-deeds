@@ -2,8 +2,8 @@
 //
 //   node scripts/snapshot.mjs [out-dir]          (SOURCE=<realm path> to pick the realm)
 //
-// Defaults to v4, written to migration/v4. (v4 was itself filled from v2 with
-// the same format; that snapshot is kept in migration/.)
+// Defaults to v5, written to migration/v5. (Earlier moves are kept as the
+// record: v2 into v4 in migration/, v4 into v5 in migration/v4.)
 //
 // Writes <out-dir>/import-lots.txt (the Import argument, plain ASCII) and
 // <out-dir>/snapshot.json (the raw state, for the record), and prints the
@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const RPC = process.env.RPC ?? 'https://rpc.onyx.testnets.gno.land'
-const V2 = process.env.SOURCE ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4'
-const out = resolve(process.argv[2] ?? join(here, '..', '..', 'migration', 'v4'))
+const V2 = process.env.SOURCE ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5'
+const out = resolve(process.argv[2] ?? join(here, '..', '..', 'migration', 'v5'))
 
 // The palette lives in the realm; read it from there so the indices match.
 const engine = readFileSync(join(here, '..', '..', 'deeds', 'engine.gno'), 'utf8')
@@ -52,7 +52,10 @@ for (const p of states[0].plots) {
   if (!(deposit > 0)) { skipped++; continue }
   const e = palette.indexOf(p.emoji)
   if (e < 0) throw new Error(`(${p.x},${p.y}) has emoji ${p.emoji}, not in the palette`)
-  lines.push([p.x, p.y, p.owner, p.price, deposit, p.paidFor, p.taxPaid, p.acquired, p.sales, p.tends, p.lastTend, e, label(p.label)].join(','))
+  const rec = [p.x, p.y, p.owner, p.price, deposit, p.paidFor, p.taxPaid, p.acquired, p.sales, p.tends, p.lastTend, e, label(p.label)]
+  // v6 and later keep care counts; carry them so a lot keeps its share
+  if (p.tendDay !== undefined) rec.push(p.tendDay, p.tendCur, p.tendPrev)
+  lines.push(rec.join(','))
   total += deposit
 }
 const data = lines.join(';')
@@ -64,10 +67,10 @@ writeFileSync(join(out, 'snapshot.json'), JSON.stringify({ realm: V2, height: st
 // ---- history ----
 // Lifetime counters and each player's earnings and tends do not move with the
 // lots. ImportHistory carries them into the new realm, so it reports the whole
-// village's record on chain. The old realm (v4) itself took in v2's lots, so
-// the record is v4's plus v2's, as the app showed them before this move.
-const OLDER = process.env.OLDER ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2'
-const OLDER_IMPORT = join(here, '..', '..', 'migration', 'import-lots.txt') // what v4 took in from v2
+// village's record on chain. The source realm already holds the record of
+// every version before it (v5 took it in with its own ImportHistory), so the
+// record is the source's alone.
+const PREV_HISTORY = process.env.PREV_HISTORY ?? join(here, '..', '..', 'migration', 'v4', 'import-history.txt')
 const INDEXER = process.env.INDEXER ?? 'https://indexer.onyx.testnets.gno.land/graphql/query'
 
 const tendsIn = (rows) => {
@@ -82,38 +85,28 @@ const tendsIn = (rows) => {
   return { by, total }
 }
 const nowIn = tendsIn(lines) // tends Import will already count in the new realm
-const olderIn = tendsIn(readFileSync(OLDER_IMPORT, 'utf8').split(';')) // tends v4 counted from v2
 
-// Every address that ever called either old realm, from the chain's indexer,
-// plus every lot holder in either snapshot.
+// Everyone with a record: every address that called the source realm (from
+// the chain's indexer), every lot holder, and every player in the record the
+// source took in, who may never have called it.
 async function callers(pkg) {
   const query = `{ getTransactions(where:{success:{eq:true}, messages:{value:{MsgCall:{pkg_path:{eq:"${pkg}"}}}}}) { messages { value { ... on MsgCall { caller pkg_path } } } } }`
   const j = await (await fetch(INDEXER, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }) })).json()
   if (j.errors) throw new Error('indexer: ' + JSON.stringify(j.errors))
   return j.data.getTransactions.flatMap((t) => t.messages.map((m) => m.value)).filter((m) => m.pkg_path === pkg).map((m) => m.caller)
 }
-const people = new Set([...(await callers(V2)), ...(await callers(OLDER)), ...Object.keys(nowIn.by), ...Object.keys(olderIn.by)])
+const before = readFileSync(PREV_HISTORY, 'utf8').split(';').slice(1).map((r) => r.split(',')[0]).filter(Boolean)
+const people = new Set([...(await callers(V2)), ...Object.keys(nowIn.by), ...before])
 
 const a = states[0]
-const b = await render('api/state/1', OLDER)
-const head = [
-  a.txCount + b.txCount,
-  a.totalTax + b.totalTax,
-  a.totalFees + b.totalFees,
-  a.totalVolume + b.totalVolume,
-  a.totalSales + b.totalSales,
-  a.totalTends - olderIn.total + b.totalTends - nowIn.total,
-]
+const head = [a.txCount, a.totalTax, a.totalFees, a.totalVolume, a.totalSales, a.totalTends - nowIn.total]
 if (head.some((n) => !(n >= 0))) throw new Error('history header has a negative number: ' + head.join(','))
 const rows = []
 for (const addr of [...people].sort()) {
   const pa = await render('api/player/' + addr)
-  const pb = await render('api/player/' + addr, OLDER)
-  const earned = pa.earned + pb.earned
-  const lifetime = pa.tends - (olderIn.by[addr] ?? 0) + pb.tends
-  const tends = lifetime - (nowIn.by[addr] ?? 0)
-  if (tends < 0) throw new Error(`${addr}: lifetime tends ${lifetime} below the ${nowIn.by[addr]} on its imported lots`)
-  if (earned > 0 || tends > 0) rows.push([addr, earned, tends].join(','))
+  const tends = pa.tends - (nowIn.by[addr] ?? 0)
+  if (tends < 0) throw new Error(`${addr}: lifetime tends ${pa.tends} below the ${nowIn.by[addr]} on its imported lots`)
+  if (pa.earned > 0 || tends > 0) rows.push([addr, pa.earned, tends].join(','))
 }
 const history = [head.join(','), ...rows].join(';')
 writeFileSync(join(out, 'import-history.txt'), history)

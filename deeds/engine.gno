@@ -29,13 +29,15 @@ const (
 	// A new deed must arrive with at least this many periods of tax prepaid.
 	MinDepositPeriods int64 = 1
 
-	// Tended lots earn more. A lot tended within the last period holds
-	// TendedShares shares of the dividend pool; a wilted or never-tended lot
-	// holds WiltedShares. Tax is split by shares, so no coins are created:
-	// tending only moves dividends from neglected lots to cared-for ones, and
-	// one tend a period is all it takes, so tapping more earns nothing extra.
-	TendedShares int64 = 2
-	WiltedShares int64 = 1
+	// Care earns more, a little at a time. Every lot holds BaseShares of the
+	// dividend pool, plus one more for each tend in the last period, up to
+	// FullCareTends: a lot tended that often holds MaxShares, twice an
+	// untended one. Tax is split by shares, so no coins are created: tending
+	// only moves dividends from neglected lots to cared-for ones. Tends past
+	// FullCareTends grow the crop but earn nothing extra.
+	BaseShares    int64 = 100
+	FullCareTends int64 = 100
+	MaxShares     int64 = BaseShares + FullCareTends
 
 	MaxLabelLen  = 24
 	MaxHolders   = 50 // different lot holders a world can seat
@@ -58,6 +60,7 @@ type Plot struct {
 	LastHeight  int64 // tax is settled up to this block
 	TaxRem      int64 // tax accrued below one ugnot, in 1/PeriodBlocks ugnot
 	DivSnapshot int64 // accPerPlot when dividends were last credited
+	CareSnap    int64 // accPerCare when dividends were last credited
 	PaidFor     int64 // what the current owner paid
 	TaxPaid     int64 // tax paid by the current owner
 	Acquired    int64 // block height when acquired
@@ -67,6 +70,9 @@ type Plot struct {
 	Tends       int   // times the current owner tended this plot
 	LastTend    int64 // block height of the last tend (0 = never)
 	Shares      int64 // its shares of the dividend pool at the last distribution
+	TendDay     int64 // the period (height / PeriodBlocks) TendCur counts
+	TendCur     int64 // tends in period TendDay
+	TendPrev    int64 // tends in the period before it
 }
 
 type transfer struct {
@@ -80,7 +86,8 @@ type transfer struct {
 type World struct {
 	plots       []*Plot
 	owned       int       // number of plots with an owner
-	accPerPlot  int64     // cumulative dividend paid per share (a lot holds 1 or 2)
+	accPerPlot  int64     // cumulative dividend per lot, for its BaseShares
+	accPerCare  int64     // cumulative dividend per care share (a lot's shares above BaseShares)
 	shares      int64     // total shares of every owned plot
 	dust        int64     // undistributed remainder, carried to the next distribution
 	earned      *avl.Tree // address -> lifetime earnings here (dividends + sale profit)
@@ -294,15 +301,58 @@ func logf(format string, args ...any) {
 
 // sharesAt is how many shares of the pool p holds at height h.
 func sharesAt(p *Plot, h int64) int64 {
-	if tendedAt(p, h) {
-		return TendedShares
+	r := recentTends(p, h)
+	if r > FullCareTends {
+		r = FullCareTends
 	}
-	return WiltedShares
+	return BaseShares + r
+}
+
+// recentTends estimates p's tends over the last period at height h. It keeps
+// two counts, this period's and the one before, and weighs the earlier one by
+// how much of it still lies within the last period, so care fades smoothly
+// over a day instead of vanishing at once.
+func recentTends(p *Plot, h int64) int64 {
+	day := h / PeriodBlocks
+	var cur, prev int64
+	switch p.TendDay {
+	case day:
+		cur, prev = p.TendCur, p.TendPrev
+	case day - 1:
+		prev = p.TendCur
+	default:
+		return 0
+	}
+	return cur + prev*(PeriodBlocks-h%PeriodBlocks)/PeriodBlocks
+}
+
+// countTend records one tend at height h in p's period counts.
+func countTend(p *Plot, h int64) {
+	day := h / PeriodBlocks
+	switch p.TendDay {
+	case day:
+	case day - 1:
+		p.TendPrev, p.TendCur = p.TendCur, 0
+	default:
+		p.TendPrev, p.TendCur = 0, 0
+	}
+	p.TendDay = day
+	p.TendCur++
 }
 
 // tendedAt reports whether p was tended within the last period before h.
 func tendedAt(p *Plot, h int64) bool {
 	return p.LastTend > 0 && h-p.LastTend <= PeriodBlocks
+}
+
+// careOf is the care shares p holds: its shares above BaseShares.
+func careOf(p *Plot) int64 {
+	return p.Shares - BaseShares
+}
+
+// unclaimedIn is what plot p of world w has earned since it was last credited.
+func unclaimedIn(w *World, p *Plot) int64 {
+	return (w.accPerPlot - p.DivSnapshot) + (w.accPerCare-p.CareSnap)*careOf(p)
 }
 
 // refreshShares brings every owned plot's shares up to date at height h.
@@ -327,19 +377,37 @@ func refreshShares(h int64) {
 func distribute(amount, h int64) {
 	refreshShares(h)
 	total := amount + wd.dust
-	if wd.shares == 0 {
+	if wd.owned == 0 {
 		wd.dust = total
 		return
 	}
-	per := total / wd.shares
+	// Two exact pools: the lots' base shares, paid per lot, and the care
+	// shares above them, paid per care share. Each gets its part of total by
+	// shares; the base pool's remainder goes to the care pool, and what is
+	// left below one ugnot a share waits as dust. With no care at all this is
+	// the harberger package's split exactly.
+	owned := int64(wd.owned)
+	care := wd.shares - BaseShares*owned
+	base := total
+	if care > 0 {
+		base = total * (BaseShares * owned) / wd.shares
+	}
+	per := base / owned
 	wd.accPerPlot += per
-	wd.dust = total - per*wd.shares
+	rest := total - per*owned
+	if care > 0 {
+		pc := rest / care
+		wd.accPerCare += pc
+		rest -= pc * care
+	}
+	wd.dust = rest
 }
 
 // placePlot puts a new holder's plot on the board with its starting shares.
 func placePlot(i int, p *Plot, h int64) {
 	p.Shares = sharesAt(p, h)
 	p.DivSnapshot = wd.accPerPlot
+	p.CareSnap = wd.accPerCare
 	wd.plots[i] = p
 	wd.owned++
 	wd.shares += p.Shares
@@ -356,7 +424,7 @@ func removePlot(i int) {
 
 // unclaimedOf is what plot p has earned since it was last credited.
 func unclaimedOf(p *Plot) int64 {
-	return (wd.accPerPlot - p.DivSnapshot) * p.Shares
+	return unclaimedIn(wd, p)
 }
 
 // creditDividends moves a plot's unclaimed dividends to its owner's balance.
@@ -367,6 +435,7 @@ func creditDividends(p *Plot) {
 		addTo(wd.earned, p.Owner, pending)
 	}
 	p.DivSnapshot = wd.accPerPlot
+	p.CareSnap = wd.accPerCare
 }
 
 // settleAll charges every owned plot its tax up to height h, forecloses plots
@@ -576,8 +645,8 @@ func decorate(caller address, x, y int, emoji, label string, h int64) error {
 }
 
 // tend is the fast action: the owner works their plot, which grows it and
-// keeps its full share of the dividend pool for the next period (the shares
-// update at the next distribution). It moves no coins and does not settle
+// adds a share of the dividend pool for the next period, up to FullCareTends
+// (the shares update at the next distribution). It moves no coins and does not settle
 // tax, so it stays cheap to call often.
 func tend(caller address, x, y int, h int64) error {
 	i, err := index(x, y)
@@ -590,6 +659,7 @@ func tend(caller address, x, y int, h int64) error {
 	}
 	p.Tends++
 	p.LastTend = h
+	countTend(p, h)
 	wd.totalTends++
 	addCount(tendsBy, caller, 1)
 	return nil
@@ -642,7 +712,7 @@ func pendingFor(addr address) int64 {
 	}
 	for _, p := range worlds[s].plots {
 		if p != nil && p.Owner == addr {
-			total += (worlds[s].accPerPlot - p.DivSnapshot) * p.Shares
+			total += unclaimedIn(worlds[s], p)
 		}
 	}
 	return total

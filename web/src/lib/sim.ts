@@ -20,8 +20,9 @@ const MAX_PRICE = 100_000_000_000
 const TAX_BPS = 200
 const PERIOD = 23_400
 const MIN_DEPOSIT_PERIODS = 1
-const TENDED_SHARES = 2 // v5: a lot tended within the last period
-const WILTED_SHARES = 1
+const BASE_SHARES = 100 // every lot; one more per tend in the last period
+const FULL_CARE_TENDS = 100 // up to this many: 2× at full care
+const MAX_SHARES = BASE_SHARES + FULL_CARE_TENDS
 const MAX_LABEL = 24
 const MAX_HOLDERS = 50
 const MAX_ACTIVITY = 20
@@ -51,13 +52,18 @@ type Plot = {
   label: string
   tends: number
   lastTend: number
-  shares: number // of the dividend pool at the last payout (v5)
+  shares: number // of the dividend pool at the last payout
+  careSnap: number
+  tendDay: number
+  tendCur: number
+  tendPrev: number
 }
 
 type World = {
   plots: (Plot | null)[]
   owned: number
-  acc: number // dividend per share
+  acc: number // dividend per lot, for its BASE_SHARES
+  accCare: number // dividend per care share (a lot's shares above BASE_SHARES)
   shares: number
   dust: number
   earned: Record<string, number>
@@ -83,11 +89,38 @@ type State = {
 
 type Transfer = { to: string; amount: number }
 
+/** Tends over the last period: this period's, plus the part of the last one still within it. */
+function recentTends(p: Plot, h: number): number {
+  const day = Math.floor(h / PERIOD)
+  let cur = 0
+  let prev = 0
+  if (p.tendDay === day) {
+    cur = p.tendCur
+    prev = p.tendPrev
+  } else if (p.tendDay === day - 1) prev = p.tendCur
+  else return 0
+  return cur + idiv(prev * (PERIOD - (h % PERIOD)), PERIOD)
+}
+
+function countTend(p: Plot, h: number) {
+  const day = Math.floor(h / PERIOD)
+  if (p.tendDay === day - 1) {
+    p.tendPrev = p.tendCur
+    p.tendCur = 0
+  } else if (p.tendDay !== day) {
+    p.tendPrev = 0
+    p.tendCur = 0
+  }
+  p.tendDay = day
+  p.tendCur++
+}
+
 function newWorld(): World {
   return {
     plots: Array(NUM).fill(null),
     owned: 0,
     acc: 0,
+    accCare: 0,
     shares: 0,
     dust: 0,
     earned: {},
@@ -208,10 +241,13 @@ class Realm {
   logf(line: string) {
     this.wd.activity = [line, ...this.wd.activity].slice(0, MAX_ACTIVITY)
   }
-  // v5: a lot tended within the last period holds TENDED_SHARES of the pool,
-  // a wilted or never-tended one WILTED_SHARES (engine.gno sharesAt).
+  // BASE_SHARES plus one per tend in the last period, up to FULL_CARE_TENDS
+  // (engine.gno sharesAt and recentTends).
   sharesAt(p: Plot, h: number): number {
-    return p.lastTend > 0 && h - p.lastTend <= PERIOD ? TENDED_SHARES : WILTED_SHARES
+    return BASE_SHARES + Math.min(recentTends(p, h), FULL_CARE_TENDS)
+  }
+  unclaimed(w: World, p: Plot): number {
+    return w.acc - p.divSnapshot + (w.accCare - p.careSnap) * (p.shares - BASE_SHARES)
   }
   refreshShares(h: number) {
     for (const p of this.wd.plots) {
@@ -227,17 +263,28 @@ class Realm {
   distribute(amount: number, h: number) {
     this.refreshShares(h)
     const total = amount + this.wd.dust
-    if (this.wd.shares === 0) {
-      this.wd.dust = total
+    const w = this.wd
+    if (w.owned === 0) {
+      w.dust = total
       return
     }
-    const per = idiv(total, this.wd.shares)
-    this.wd.acc += per
-    this.wd.dust = total - per * this.wd.shares
+    // two exact pools, as engine.gno distribute
+    const care = w.shares - BASE_SHARES * w.owned
+    const base = care > 0 ? idiv(total * (BASE_SHARES * w.owned), w.shares) : total
+    const per = idiv(base, w.owned)
+    w.acc += per
+    let rest = total - per * w.owned
+    if (care > 0) {
+      const pc = idiv(rest, care)
+      w.accCare += pc
+      rest -= pc * care
+    }
+    w.dust = rest
   }
   placePlot(i: number, p: Plot, h: number) {
     p.shares = this.sharesAt(p, h)
     p.divSnapshot = this.wd.acc
+    p.careSnap = this.wd.accCare
     this.wd.plots[i] = p
     this.wd.owned++
     this.wd.shares += p.shares
@@ -250,12 +297,13 @@ class Realm {
     this.wd.owned--
   }
   creditDividends(p: Plot) {
-    const pending = (this.wd.acc - p.divSnapshot) * p.shares
+    const pending = this.unclaimed(this.wd, p)
     if (pending > 0) {
       this.s.balances[p.owner] = (this.s.balances[p.owner] ?? 0) + pending
       this.wd.earned[p.owner] = (this.wd.earned[p.owner] ?? 0) + pending
     }
     p.divSnapshot = this.wd.acc
+    p.careSnap = this.wd.accCare
   }
   settleAll(h: number) {
     let collected = 0
@@ -323,7 +371,7 @@ class Realm {
     this.gainLot(caller)
     this.placePlot(i, {
       owner: caller, price: newPrice, deposit: sent - cost, lastHeight: h, taxRem: 0, divSnapshot: 0,
-      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0, shares: 0,
+      paidFor: cost, taxPaid: 0, acquired: h, sales, emoji: DEFAULT_EMOJI, label: '', tends: 0, lastTend: 0, shares: 0, careSnap: 0, tendDay: 0, tendCur: 0, tendPrev: 0,
     }, h)
     return out
   }
@@ -373,6 +421,7 @@ class Realm {
     const p = this.ownedPlot(caller, this.index(x, y))
     p.tends++
     p.lastTend = h
+    countTend(p, h)
     this.wd.totalTends++
     this.s.tendsBy[caller] = (this.s.tendsBy[caller] ?? 0) + 1
   }
@@ -393,7 +442,7 @@ class Realm {
     const s = this.seatOf(a)
     if (s < 0) return total
     const w = this.s.worlds[s]
-    for (const p of w.plots) if (p && p.owner === a) total += (w.acc - p.divSnapshot) * p.shares
+    for (const p of w.plots) if (p && p.owner === a) total += this.unclaimed(w, p)
     return total
   }
 
@@ -473,15 +522,16 @@ class Realm {
       const [owed] = owedTax(p, h)
       plots.push({
         x: i % SIZE, y: Math.floor(i / SIZE), owner: p.owner, price: p.price, deposit: p.deposit - owed,
-        paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: (w.acc - p.divSnapshot) * p.shares, shares: p.shares, acquired: p.acquired,
+        paidFor: p.paidFor, taxPaid: p.taxPaid + owed, unclaimed: this.unclaimed(w, p), shares: p.shares, acquired: p.acquired,
         sales: p.sales, tends: p.tends, lastTend: p.lastTend, emoji: p.emoji, label: p.label,
+        recentTends: recentTends(p, h), tendDay: p.tendDay, tendCur: p.tendCur, tendPrev: p.tendPrev,
       })
     })
     return {
       height: h, world, worlds: this.s.worlds.length, holders: w.holders, maxHolders: MAX_HOLDERS, owned: w.owned,
       accPerPlot: w.acc, totalTax: w.totalTax, totalFees: w.totalFees, totalVolume: w.totalVolume,
       totalSales: w.totalSales, totalTends: w.totalTends, txCount: w.txCount,
-      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, tendedShares: TENDED_SHARES, wiltedShares: WILTED_SHARES, palette: PALETTE },
+      rules: { size: SIZE, minPrice: MIN_PRICE, maxPrice: MAX_PRICE, taxBps: TAX_BPS, periodBlocks: PERIOD, minDepositPeriods: MIN_DEPOSIT_PERIODS, baseShares: BASE_SHARES, maxShares: MAX_SHARES, fullCareTends: FULL_CARE_TENDS, palette: PALETTE },
       plots, activity: [...w.activity],
     }
   }

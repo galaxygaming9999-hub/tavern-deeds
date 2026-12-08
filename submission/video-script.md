@@ -9,7 +9,7 @@
   - **Demo:** https://tavern-deeds.vercel.app/?demo. Reload it right before recording so the village starts fresh.
   - **Live game:** https://tavern-deeds.vercel.app with your funded game wallet, and one empty lot in mind to claim.
 - **Tabs to have open:**
-  - the v5 realm on gnoweb;
+  - the v6 realm on gnoweb;
   - the Signboard on gnoweb (`…/village/signboard`);
   - a terminal in the repo, ready to run `node tools/verify-village.mjs`;
   - the README, scrolled to **Honest limits**.
@@ -28,7 +28,7 @@
 | **0:26–0:44** | **Claim and tend.** Press "Find an empty lot", claim it, then tap Tend 8–10 times fast. Hold on the "Sending 3 tends…" line turning into "✓ In block #…" and the crop growing. | "Every move is a real transaction. Claim a lot, then tap to tend your crop. Each tap lands in a block, and the game tells you which one." |
 | **0:44–0:56** | **Buyout.** Walk to a neighbour's cheap lot and press Buy. SOLD! Then open the Dividend pool. | "See a lot priced too low? Buy it. The old holder gets paid at once, and the tax pool pays every holder a share." |
 | **0:56–1:04** | **Phone.** The demo on a phone, steering with the thumb stick. (Skip it if you have no phone shot; give the time to the next shot.) | "It plays on a phone too, with a thumb stick." |
-| **1:04–1:22** | **Live on Onyx.** Switch to the live game. Claim a real lot and show the ticker with 700+ transactions and "12/50 holders". Then the v5 realm page on gnoweb. | "None of this is a mock-up. It runs on the Onyx testnet: over seven hundred transactions from real players so far. The realm also draws its own village for gnoweb, so you can play with no app at all." |
+| **1:04–1:22** | **Live on Onyx.** Switch to the live game. Claim a real lot and show the ticker with 700+ transactions and "12/50 holders". Then the v6 realm page on gnoweb. | "None of this is a mock-up. It runs on the Onyx testnet: over seven hundred transactions from real players so far. The realm also draws its own village for gnoweb, so you can play with no app at all." |
 | **1:22–1:36** | **Proof.** In the terminal, run `node tools/verify-village.mjs` and let the four PASS lines appear. | "Don't take my word for it. This script reads the chain directly and checks the realm holds every coin it owes, lot by lot." |
 | **1:36–1:50** | **Reuse.** The Signboard page on gnoweb, then the README's Honest limits. | "The tax rules ship as a package. The Signboard is a second realm built on it without changing a line. And the README lists the honest limits, too." |
 | **1:50–2:00** | **End.** The village, wide, with the title and `tavern-deeds.vercel.app/?demo`. | "Try it with no wallet at tavern-deeds dot vercel dot app. Name your price." |
