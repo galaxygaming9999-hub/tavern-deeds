@@ -101,6 +101,11 @@ export function useChain() {
     [refreshBoard],
   )
 
+  useEffect(() => {
+    setPlayer(null)
+    setBalance(null)
+  }, [address])
+
   const refreshMe = useCallback(async () => {
     if (!address) return
     meAt.current = Date.now()
@@ -192,12 +197,19 @@ export function useChain() {
             })
             const fresh = heads.filter((h) => h.height > seen)
             if (seen === 0) fresh.splice(0, fresh.length - 1)
-            seen = top.height
-            // confirm our own transactions: only blocks that hold some, only while we wait
+            // confirm our own transactions: only blocks that hold some, only while we wait.
+            // `seen` moves past a block only once it has been checked, so a failed read or a
+            // hidden tab never skips the block that holds our transaction; a gap wider than
+            // the 20 headers (after a hidden tab) is filled block by block, up to 60.
             let ours = false
-            if (txsRef.current.some((t) => t.status === 'pending')) {
-              for (const h of fresh) {
-                if (!h.numTxs) continue
+            if (!txsRef.current.some((t) => t.status === 'pending')) seen = top.height
+            else {
+              const byHeight = new Map(heads.map((h) => [h.height, h]))
+              const from = seen ? Math.max(seen + 1, top.height - 59) : top.height
+              for (let hh = from; hh <= top.height; hh++) {
+                const head = byHeight.get(hh)
+                if (head && !head.numTxs) { seen = hh; continue }
+                const h = { height: hh }
                 const info = await blockInfo(h.height)
                 info.txHashes.forEach((hash, i) => {
                   const tx = txsRef.current.find((t) => t.hash === hash && t.status === 'pending')
@@ -215,6 +227,7 @@ export function useChain() {
                     doneAt: Date.now(),
                   })
                 })
+                seen = hh
               }
             }
             const now = Date.now()

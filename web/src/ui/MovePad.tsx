@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const R = 44 // how far the knob travels from the centre, in px
 
@@ -23,7 +23,12 @@ export function MovePad({ onStick }: { onStick: (v: { x: number; y: number } | n
     setKnob({ x: dx, y: dy })
     onStick({ x: dx / R, y: dy / R })
   }
-  const end = () => {
+  // a panel opening removes the pad mid-drag: stop walking
+  const stick = useRef(onStick)
+  stick.current = onStick
+  useEffect(() => () => stick.current(null), [])
+  const end = (e: { pointerId: number }) => {
+    if (active.current !== e.pointerId) return
     active.current = null
     setKnob({ x: 0, y: 0 })
     onStick(null)

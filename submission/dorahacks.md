@@ -48,11 +48,11 @@ Price high and you pay more tax. Price low and someone takes your lot.
 
 On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries the whole record on chain, so its own API reports these:
 
-- 749 transactions;
-- 666 tends;
-- 12 buyouts at the holder's price;
-- 107 GNOT moved, with 52.5 GNOT of tax and fees shared with holders;
-- 12 holders and 44 lots today.
+- 5,194 transactions;
+- 5,062 tends;
+- 28 buyouts at the holder's price;
+- 222 GNOT moved, with 76.3 GNOT of tax and fees shared with holders;
+- 16 holders and 62 lots today.
 
 ## Trust, checked
 
@@ -70,7 +70,7 @@ On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries t
 - It's testnet only, and the game wallet's key sits unencrypted in the browser. Keep only test GNOT in it.
 - The faucet's captcha can be flaky. The `?demo` link needs nothing.
 - Each tend costs about 0.013 GNOT in gas.
-- The village is still small: one world, 12 holders.
+- The village is still small: one world, 16 holders.
 - Old versions can't be switched off. The game no longer reads them, but an old holder could still withdraw an old deposit there directly. The live village is unaffected, and only the deployer's test GNOT is at stake.
 
 ## What's next

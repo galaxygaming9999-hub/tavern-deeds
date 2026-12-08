@@ -21,6 +21,9 @@ type Row = { key: string; addr: string; name: string; value: string }
  * harvest title of their best lot), lifetime earnings per player, lots held
  * the longest, and the priciest lots.
  */
+// a lot changing hands re-reads every owner; recent answers stand for a minute, so the RPC is not flooded
+const earnedCache = new Map<string, { v: number; at: number }>()
+
 export function Leaderboards({ board, me }: { board: BoardState; me: string | null }) {
   const [tab, setTab] = useState<Board>('tends')
   const [earned, setEarned] = useState<Record<string, number> | null>(null)
@@ -33,8 +36,11 @@ export function Leaderboards({ board, me }: { board: BoardState; me: string | nu
     ;(async () => {
       const out: Record<string, number> = {}
       for (const a of ownersKey.split(',').filter(Boolean)) {
+        const hit = earnedCache.get(a)
+        if (hit && Date.now() - hit.at < 60_000) { out[a] = hit.v; continue }
         try {
           out[a] = await readEarned(a)
+          earnedCache.set(a, { v: out[a], at: Date.now() })
         } catch {
           // skip an address the RPC would not answer for now
         }

@@ -24,7 +24,6 @@ const WORLD_FIRST = new Set(['Buy', 'SetPrice', 'TopUp', 'Withdraw', 'Abandon', 
 export default function App() {
   const { session, activateKey, onTx, setEngine } = useChain()
   const { board, player, balance, address, engine, txs, ticker, world, setWorld, worlds } = session
-  useNotices(board, address, player)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tickerRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
@@ -35,6 +34,7 @@ export default function App() {
   const [chips, setChips] = useState<Chip[]>([])
   const [muted, setMutedState] = useState(isMuted)
   const released = useRef(new Set<string>()) // lots the player abandoned: not a loss
+  useNotices(board, address, player, released)
   useEffect(() => onMuteChange(setMutedState), [])
   const [music, setMusicState] = useState(isMusicOn)
   useEffect(() => onMusicChange(setMusicState), [])
@@ -99,8 +99,14 @@ export default function App() {
       const el = document.activeElement
       return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || !!document.querySelector('[role="dialog"]')
     }
+    // Enter, Space and arrows belong to a focused button, link, tab or radio, not the gnome
+    const onControl = (e: KeyboardEvent) => {
+      const el = document.activeElement
+      return el instanceof HTMLElement && el !== document.body && !!el.closest('button,a,select,[role="tab"],[role="radio"],[contenteditable="true"]') &&
+        [' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+    }
     const kd = (e: KeyboardEvent) => {
-      if (typing() || e.metaKey || e.ctrlKey || e.altKey) return
+      if (typing() || onControl(e) || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.repeat && e.key === ' ') return
       if (g.keyDown(e)) e.preventDefault()
     }
@@ -202,14 +208,14 @@ export default function App() {
 
   // sounds for what happens to your lots between your own moves: a crop
   // reaching a new stage, or a lot bought out from under you or foreclosed
-  const mine = useRef<{ world: number; lots: Map<number, number> } | null>(null)
+  const mine = useRef<{ world: number; addr: string; lots: Map<number, number> } | null>(null)
   useEffect(() => {
     if (!board || !address) return
     const now = new Map<number, number>()
     for (const p of board.plots) if (p.owner === address) now.set(p.y * board.rules.size + p.x, growthStage(p.tends) + harvestLevel(p.tends))
     const before = mine.current
-    mine.current = { world: board.world, lots: now }
-    if (!before || before.world !== board.world) return
+    mine.current = { world: board.world, addr: address, lots: now }
+    if (!before || before.world !== board.world || before.addr !== address) return
     let lost = false
     let grew = false
     for (const [i, stage] of before.lots) {
@@ -219,10 +225,8 @@ export default function App() {
       if (s === undefined) lost = true
       else if (s > stage) grew = true
     }
-    if (lost) {
-      sfx.lost()
-      toast.warning('You lost a lot: someone bought it at your price, or its deposit ran out. The coins are in your wallet.')
-    } else if (grew) sfx.grew()
+    if (lost) sfx.lost()
+    else if (grew) sfx.grew()
   }, [board, address])
 
   // re-render once a tend's result has had its moment on screen

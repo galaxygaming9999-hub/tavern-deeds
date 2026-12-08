@@ -432,7 +432,7 @@ function OwnerTools({ p, board, act, tend }: { p: Plot; board: BoardState; act: 
           <WoodButton disabled={!parseGnot(topIn)} onClick={() => act('TopUp', [String(x), String(y)], { label: `Top up (${x}, ${y})`, send: parseGnot(topIn)!, plot: loc })}>
             Top up
           </WoodButton>
-          <GnotField id="withdraw" label="Take back from deposit" value={wdIn} onChange={setWdIn} hint={`Must leave some behind; you have ${fmtGnot(p.deposit)}.`} />
+          <GnotField id="withdraw" label="Take back from deposit" value={wdIn} onChange={setWdIn} hint={`Must leave some behind; you have ${fmtGnot(p.deposit, 6)}.`} />
           <WoodButton disabled={!parseGnot(wdIn)} onClick={() => act('Withdraw', [String(x), String(y), String(parseGnot(wdIn))], { label: `Withdraw from (${x}, ${y})`, plot: loc })}>
             Withdraw
           </WoodButton>

@@ -35,11 +35,11 @@ Real players on the Onyx testnet, across every version of the village (v2, v4, v
 
 | | |
 |---|---|
-| Transactions | 749 (439 in v2, 291 in v4, 13 in v5, 6 in v6 so far) |
-| Tends | 666 |
-| Buyouts at the holder's price | 12 |
-| Coins moved | 107 GNOT in claims and buyouts; 52.5 GNOT of tax and claim fees shared with holders (3.7 GNOT of that tax from v2's leftover deposits, see Honest limits) |
-| Now | 12 holders, 44 of 144 lots held in world 1 |
+| Transactions | 5,194 (439 in v2, 291 in v4, 13 in v5, 4,451 in v6 so far) |
+| Tends | 5,062 |
+| Buyouts at the holder's price | 28 |
+| Coins moved | 222 GNOT in claims and buyouts; 76.3 GNOT of tax and claim fees shared with holders (3.7 GNOT of that tax from v2's leftover deposits, see Honest limits) |
+| Now | 16 holders, 62 of 144 lots held in world 1 |
 
 `tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
 
@@ -320,7 +320,7 @@ A review in December 2026 found and fixed these:
 - **The game wallet key is kept unencrypted in the browser** so taps need no pop-up. Keep only testnet GNOT in it, and back it up: clearing browser data deletes it.
 - **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
 - **Every tend costs gas** (about 0.013 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free.
-- **The village is small.** 12 holders and 44 lots in one world, so buyouts are still rare (12 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
+- **The village is small.** 16 holders and 62 lots in one world, so buyouts are still few (28 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
 - **One leftover from the v2 move.** v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there. The most this can cost is the deployer's 13.1 test GNOT; see [Upgrades](#upgrades).
 - **The full gnoweb picture is heavy.** Drawing all 144 lots takes 672M gas, under a quarter of gnoweb's budget, but it is the slowest page.
 - **Immutable means no hotfixes.** A bug in a deployed version stays there; fixes ship at a new path, as v3 to v6 did.

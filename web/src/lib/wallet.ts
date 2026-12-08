@@ -203,6 +203,7 @@ export class TxEngine {
     this.onChange(tx)
     // Sign one at a time so each transaction gets the next sequence number;
     // broadcasting does not wait for blocks, so taps stay fast.
+    let seq = 0n
     const sign = (gas: number) => {
       const raw: Tx = {
         messages: [{ type_url: typeUrl, value }],
@@ -212,11 +213,12 @@ export class TxEngine {
       }
       return this.wallet.signTransaction(raw, decodeTxMessages, {
         accountNumber: this.accNum!.toString(),
-        sequence: this.seq!.toString(),
+        sequence: seq.toString(),
       })
     }
     const attempt = async () => {
       if (this.seq === null || this.accNum === null) await this.syncAccount()
+      seq = this.seq!
       let gas = this.gas[method] ?? 20_000_000
       if (!NO_SIMULATE.has(method)) {
         let used: number | null = null
@@ -245,7 +247,7 @@ export class TxEngine {
           await sleep(1500 * 2 ** i)
         }
       }
-      this.seq = this.seq! + 1n
+      this.seq = seq + 1n
       tx.hash = hash
       tx.status = 'pending'
       tx.sentAt = Date.now()

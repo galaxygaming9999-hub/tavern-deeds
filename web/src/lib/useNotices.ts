@@ -27,7 +27,7 @@ function load(k: string): Seen | null {
  * low or a crop wilting down to half a dividend share. Each lasts a few
  * seconds; the lot panels say the same in full.
  */
-export function useNotices(board: BoardState | null, address: string | null, player: PlayerState | null) {
+export function useNotices(board: BoardState | null, address: string | null, player: PlayerState | null, released?: { current: Set<string> }) {
   const warned = useRef(new Set<string>())
   const lastWorld = useRef<number | null>(null)
   const greeted = useRef(false)
@@ -48,6 +48,7 @@ export function useNotices(board: BoardState | null, address: string | null, pla
       for (const at of Object.keys(prev.lots)) {
         if (lots[at] !== undefined) continue
         const [x, y] = at.split(',').map(Number)
+        if (released?.current.has(`${board.world}:${x}:${y}`)) continue // given up by the player: not news
         const now = board.plots.find((p) => p.x === x && p.y === y)
         if (now) {
           toast(`💰 Lot (${x}, ${y}) was bought by ${shortAddr(now.owner)} for ${fmtGnot(now.paidFor)}. You were paid that plus your deposit.`, { duration: 9000 })
