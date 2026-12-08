@@ -35,8 +35,8 @@ Real players on the Onyx testnet, across every version of the village (v2, v4, v
 
 | | |
 |---|---|
-| Transactions | 730 before v5 (439 in v2, 291 in v4) |
-| Tends | 648 |
+| Transactions | 743 before v6 (439 in v2, 291 in v4, 13 in v5) |
+| Tends | 660 |
 | Buyouts at the holder's price | 11 |
 | Coins moved | 101 GNOT in claims, buys and fees; 47.3 GNOT paid out to holders as tax and fees |
 | Now | 12 holders, 44 of 144 lots held in world 1 |
@@ -44,11 +44,11 @@ Real players on the Onyx testnet, across every version of the village (v2, v4, v
 `tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
 
 ```
-PASS  Solvent   holds 13.648175 GNOT; owes at least 13.639219 GNOT (13.639219 GNOT deposits + 0.000000 GNOT dividends to 12 addresses); surplus 0.008956 GNOT is tax accrued but not yet settled
+PASS  Solvent   holds 13.546131 GNOT; owes at least 13.541877 GNOT (13.541877 GNOT deposits + 0.000000 GNOT dividends to 12 addresses); surplus 0.004254 GNOT is tax accrued but not yet settled
 PASS  Seats     world 1: 12/50 holders, 44 lots
 PASS  Lots      44 lots all on the board, within price rules, deposits ≥ 0
 PASS  Migration 44 of 44 imported lots still with their previous owner, all matching the import record (the rest changed hands since)
-PASS  Shares    16 tended lots hold 2 shares, the rest 1; totals add up
+PASS  Shares    0 lots hold care shares (0 at full care, 2×); every lot within 100..200; totals add up
 
 All 5 checks pass.
 ```
@@ -294,6 +294,8 @@ Gno realms are immutable: once deployed, nobody can edit, pause or delete one, i
 **How the move was done.** v4 deployed closed. `web/scripts/snapshot-v2.mjs` read every v2 lot at block 1,678,014 and wrote [`migration/import-lots.txt`](migration/import-lots.txt), which is kept in the repo as the record. The deployer called `Import` with that data and exactly the sum of the deposits, then `Seal`, which opened play and turned `Import` off for good. Every lot was then read back from both realms and compared: all 34 lots and 9 holders match on owner, price, crop, tends, emoji and sign. Deposits differ only by the tax charged since the import. The web app adds v2's history (transaction count, tax paid, volume, buyouts, the activity feed and each player's earnings) to world 1, so the village's record carries on unbroken.
 
 **How the move into v5 was done.** v5 deployed closed. `web/scripts/snapshot.mjs` read every v4 lot at block 1,700,309 and the lifetime record of v2 and v4, and wrote [`migration/v4/`](migration/v4/). The deployer called `Import` with the 44 lots and exactly their 13.648175 GNOT of deposits, `ImportHistory` with the record (730 transactions, 648 tends, and each player's earnings and tends), then `Seal`. The verifier then matched all 44 lots against the import record. Unlike the v4 move, the history now lives in the realm itself: v5's `api/state` and `api/player` report it, and the app adds nothing.
+
+**How the move into v6 was done.** The same way, from v5 at block 1,700,776, into [`migration/v5/`](migration/v5/): 44 lots with exactly their 13.546131 GNOT of deposits, then the record (743 transactions, 660 tends), then `Seal`. v5 kept no per-day tend counts, so every lot moved in at the base share and builds its care again; v6 keeps the counts, so a later move can carry them.
 
 **What could not move, and the limit on it.**
 

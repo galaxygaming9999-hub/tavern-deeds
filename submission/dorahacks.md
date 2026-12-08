@@ -48,8 +48,8 @@ Price high and you pay more tax. Price low and someone takes your lot.
 
 On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries the whole record on chain, so its own API reports these:
 
-- 730 transactions before v5;
-- 648 tends;
+- 743 transactions before v6;
+- 660 tends;
 - 12 buyouts at the holder's price;
 - 101 GNOT moved, with 47.3 GNOT paid out to holders;
 - 12 holders and 44 lots today.
