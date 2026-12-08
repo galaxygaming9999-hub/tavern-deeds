@@ -20,55 +20,59 @@ Every coin of tax goes to the people holding lots.
 5
 00:00:26,000 --> 00:00:32,000
 Every move is a real transaction.
-Claim a lot, then tap to tend your crop.
+Tap to tend your crop: each tap lands in a block.
 
 6
-00:00:32,000 --> 00:00:43,500
-Each tap lands in a block,
-and the game tells you which one.
+00:00:32,000 --> 00:00:37,500
+And care pays.
 
 7
+00:00:37,500 --> 00:00:43,500
+Every tend in the last day raises your share of the tax,
+up to double at a hundred.
+
+8
 00:00:44,000 --> 00:00:49,500
 See a lot priced too low? Buy it.
 
-8
+9
 00:00:49,500 --> 00:00:55,500
 The old holder gets paid at once,
 and the tax pool pays every holder a share.
 
-9
+10
 00:00:56,000 --> 00:01:03,500
 It plays on a phone too, with a thumb stick.
 
-10
+11
 00:01:04,000 --> 00:01:12,000
 None of this is a mock-up. It runs on the Onyx testnet:
 over 700 transactions from real players so far.
 
-11
+12
 00:01:12,000 --> 00:01:21,500
 The realm also draws its own village for gnoweb,
 so you can play with no app at all.
 
-12
+13
 00:01:22,000 --> 00:01:28,000
 Don't take my word for it.
 This script reads the chain directly
 
-13
+14
 00:01:28,000 --> 00:01:35,500
 and checks the realm holds every coin it owes, lot by lot.
 
-14
+15
 00:01:36,000 --> 00:01:44,000
 The tax rules ship as a package. The Signboard is a
 second realm built on it without changing a line.
 
-15
+16
 00:01:44,000 --> 00:01:49,500
 And the README lists the honest limits, too.
 
-16
+17
 00:01:50,000 --> 00:01:59,500
 Try it with no wallet at tavern-deeds.vercel.app
 Name your price.
