@@ -12,7 +12,7 @@ Paste each section into the matching DoraHacks field. Swap in the video link onc
 
 - Play: https://tavern-deeds.vercel.app
 - Try with no wallet (30 seconds): https://tavern-deeds.vercel.app/?demo
-- Realm on gnoweb: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6
+- Realm on gnoweb: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7
 - harberger package: https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - Signboard, a second realm on the package: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - Code: https://github.com/galaxygaming9999-hub/tavern-deeds
@@ -46,7 +46,7 @@ Price high and you pay more tax. Price low and someone takes your lot.
 
 ## Played for real
 
-On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries the whole record on chain, so its own API reports these:
+On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carries the whole record on chain, so its own API reports these:
 
 - 5,194 transactions;
 - 5,062 tends;
@@ -63,7 +63,7 @@ On the Onyx testnet, across v2, v4, v5 and the live v6. The live realm carries t
   - a solvency check after each of 300 mixed actions;
   - Signboard tests with real coin flows.
   - CI runs them all on gno v1.8.1, the version Onyx runs.
-- **A review found two bugs:** front-running a buy, and tax lost to rounding. Realms can't be edited, so I fixed both in a new version and moved the whole village over from a public snapshot. All 34 lots and 9 holders matched afterwards. v5 and v6 moved again, to make tending pay: every lot, and the village's lifetime record, imported on chain.
+- **A review found two bugs:** front-running a buy, and tax lost to rounding. Realms can't be edited, so I fixed both in a new version and moved the whole village over from a public snapshot. All 34 lots and 9 holders matched afterwards. v5 and v6 moved again, to make tending pay: every lot, and the village's lifetime record, imported on chain. A second review found tending could be gamed with a burst of taps before a payout; v7 fixes it, and the whole village moved again, care and all.
 
 ## Honest limits
 

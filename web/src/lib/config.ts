@@ -9,7 +9,7 @@ export const config = {
   chainId: import.meta.env.VITE_CHAIN_ID ?? 'onyx-1',
   realm:
     import.meta.env.VITE_REALM ??
-    'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6',
+    'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7',
   gnoweb: import.meta.env.VITE_GNOWEB ?? 'https://onyx.testnets.gno.land',
   explorer: import.meta.env.VITE_EXPLORER ?? 'https://gnoscan.io',
   faucet: 'https://faucet.gno.land',

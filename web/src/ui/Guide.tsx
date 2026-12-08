@@ -88,7 +88,7 @@ const STEPS: Step[] = [
       <>
         <p>
           Every coin of tax and every claim fee pours into the <b>dividend pool</b> by the tavern and is shared between the held lots. Every
-          lot earns a share, and each tend in the last day adds <b>1% more</b>, up to <b>double at 100 tends</b>. Care fades over a
+          lot earns a share, and each tend in the last day adds <b>1% more</b>, up to <b>double at 100 tends</b> a minute or more apart. Care fades over a
           day. Watch the gold pile up.
         </p>
         <p>

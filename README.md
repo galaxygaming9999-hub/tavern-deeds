@@ -4,7 +4,7 @@
 
 **Name your price. Pay tax on it. Anyone can buy you out.**
 
-Tavern Deeds is a gnome village on Gno.land where land is held under a *Harberger tax*. There are 144 lots. You walk your gnome to a lot, claim it and name your own price. You pay a small tax on that price, and you must sell to anyone who pays it. Every coin of tax goes to the people holding lots, and care pays: each tend in the last day adds 1% to a lot's dividend share, up to double at 100 tends.
+Tavern Deeds is a gnome village on Gno.land where land is held under a *Harberger tax*. There are 144 lots. You walk your gnome to a lot, claim it and name your own price. You pay a small tax on that price, and you must sell to anyone who pays it. Every coin of tax goes to the people holding lots, and care pays: each tend in the last day adds 1% to a lot's dividend share, up to double at 100 tends a minute or more apart.
 
 Every move is a real Gno.land transaction: claiming, buying, tending your crop, collecting dividends. A live ticker shows each one land in a block, with its height, gas and confirm time. Tap fast and you are benchmarking the chain.
 
@@ -12,7 +12,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 
 - **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
-- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6 (Onyx testnet). The whole village moved in from [v5](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5), lots and lifetime record, which carries the record of every version before it, back to the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Upgrades](#upgrades) for why there are versions and what changed.
+- **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7 (Onyx testnet). The whole village moved in from [v6](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6), lots and lifetime record, which carries the record of every version before it, back to the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Upgrades](#upgrades) for why there are versions and what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Signboard (a second realm on the same package):** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - **Demo video:** coming soon
@@ -23,7 +23,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 2. Tap **Find an empty lot**, then **Claim**. On a phone, steer with the stick in the corner.
 3. Tap **Tend** a few times and watch each tap land in a block in the ticker. Then buy a neighbour's lot at their price.
 
-To check the real village without playing, open the [realm on gnoweb](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6), or run the verifier, which trusts nothing but the chain:
+To check the real village without playing, open the [realm on gnoweb](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7), or run the verifier, which trusts nothing but the chain:
 
 ```sh
 node tools/verify-village.mjs
@@ -31,11 +31,11 @@ node tools/verify-village.mjs
 
 ## Played on chain
 
-Real players on the Onyx testnet, across every version of the village (v2, v4, v5 and the live v6), read from the live realm on 8 December 2026. It holds the whole record on chain: its `api/state/1` reports these lifetime counts.
+Real players on the Onyx testnet, across every version of the village (v2, v4, v5, v6 and the live v7), read from the live realm on 8 December 2026. It holds the whole record on chain: its `api/state/1` reports these lifetime counts.
 
 | | |
 |---|---|
-| Transactions | 5,194 (439 in v2, 291 in v4, 13 in v5, 4,451 in v6 so far) |
+| Transactions | 5,194 (439 in v2, 291 in v4, 13 in v5, 4,451 in v6; v7 just opened) |
 | Tends | 5,062 |
 | Buyouts at the holder's price | 28 |
 | Coins moved | 222 GNOT in claims and buyouts; 76.3 GNOT of tax and claim fees shared with holders (3.7 GNOT of that tax from v2's leftover deposits, see Honest limits) |
@@ -71,9 +71,9 @@ Both read and write the same realm. The rules live only on chain.
 2. **Name your price.** Change it any time.
 3. **Pay tax** of 2% of your price every 23,400 blocks (about a day on Onyx), from a deposit you send with your purchase and can top up.
 4. **Anyone can buy you out** at your price. You get the full price plus your unused deposit back at once.
-5. **All tax goes to holders,** split by care: every lot holds 100 shares, plus one more for each tend in the last day, up to 200 (double) at 100 tends. Care fades over a day. Collect yours at the tavern.
+5. **All tax goes to holders,** split by care: every lot holds 100 shares, plus one more for each tend in the last day, up to 200 (double) at 100 tends. A tend counts toward care only a minute or more after the last one that counted. Care fades over a day. Collect yours at the tavern.
 6. **Run out of deposit and you are foreclosed**: the lot goes back to empty.
-7. **Tend your lot.** Each tap is one transaction that costs only gas. Your crop grows from bare soil to sprout, shrub, bloom and gold, and wilts if nobody tends it for a day. Past gold, harvest levels never end: each costs 10 tends more than the last (30, 70, 120, 180, …) and brings a title. Every tend in the last day also adds 1% to your lot's dividend share, up to double at 100 tends; past that, tends only raise your level. Care fades smoothly over a day, so a full share needs steady tending. It is the fast, visible action that makes the chain's speed something you can feel.
+7. **Tend your lot.** Each tap is one transaction that costs only gas. Your crop grows from bare soil to sprout, shrub, bloom and gold, and wilts if nobody tends it for a day. Past gold, harvest levels never end: each costs 10 tends more than the last (30, 70, 120, 180, …) and brings a title. Every tend in the last day also adds 1% to your lot's dividend share, up to double at 100 tends; past that, tends only raise your level. Only tends a minute or more apart count toward the share (20 blocks, about 74 s), so a burst of taps grows your crop but cannot buy a double share: full care takes at least two hours of tending. Care fades smoothly over a day, so a full share needs steady tending. It is the fast, visible action that makes the chain's speed something you can feel.
 
 Price high and you pay more tax. Price low and someone takes your lot. The tax keeps land moving to whoever values it most, and it pays the people who play.
 
@@ -107,7 +107,7 @@ In Tavern Deeds, the tax is also the yield. Holding a lot is like being in a liq
 
 ## Contract
 
-Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6`
+Realm path: `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7`
 
 | Function | Coins to send | What it does |
 |---|---|---|
@@ -139,7 +139,7 @@ The realm also serves machine-readable state for the web app through `Render`: `
 - Tax is settled lazily. Every money action first charges all lots their tax up to the current block. That keeps the accounting exact without a keeper bot.
 - Dividends use running counters, so paying everyone takes two additions. Each lot holds 100 base shares plus a care share for each tend over the last period (up to 100). The realm counts tends in this period and the last, and weighs the last by how much of it is still within a day, so care fades smoothly. A payout is split by shares into two exact pools: the base shares, paid per lot, and the care shares, paid per care share. Before every payout the realm brings each lot's shares up to date, crediting it at its old shares first, so nothing is created or lost; what is left below one ugnot a share waits for the next payout. A new holder starts with no care: it belongs to the holder, not the land.
 - Payouts to a seller happen in the same transaction as the buy. Dividends are pulled with `Claim`.
-- Tending skips tax settlement so it stays cheap.
+- The first tend in a block settles the tax owed so far and pays it out at the shares every lot held while it built up, so tending just before a payout cannot take a double share of a quiet stretch. Later tends in the same block skip the settle, so tapping stays cheap.
 
 ### Safety choices
 
@@ -180,7 +180,7 @@ A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through bo
 
 ```
 tools/verify-village.mjs  checks the live realm against the chain: solvency, seats, lots, migration, shares
-migration/              the import records: v2 into v4 (migration/), v4 into v5 (migration/v4/), v5 into v6 (migration/v5/)
+migration/              the import records: v2 into v4 (migration/), v4 into v5 (migration/v4/), v5 into v6 (migration/v5/), v6 into v7 (migration/v6/)
 signboard/              the Signboard, a second realm built on the harberger package
 harberger/              the harberger package: the money rules, for any realm to import
 deeds/                  the Gno realm
@@ -223,12 +223,12 @@ cd deeds
 gno test -v .
 ```
 
-On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6` (and `harberger/` to `gno/examples/gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`) and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6` from `gno/examples`.
+On Windows, `gno test` outside the gno repo tries to download library packages and fails. Copy `deeds/` to `gno/examples/gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7` (and `harberger/` to `gno/examples/gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1`) and run `gno test -v ./gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7` from `gno/examples`.
 
 **Local chain with the realm loaded** (gnoweb on http://localhost:8888, RPC on 26657):
 
 ```sh
-gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6 \
+gnodev local -paths gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7 \
   -add-account <your-test-address>=100000000000ugnot
 ```
 
@@ -258,7 +258,7 @@ Use throwaway keys only.
 ```sh
 gnokey maketx addpkg \
   -pkgdir ./deeds \
-  -pkgpath gno.land/r/<your-address>/village/tavern/v6 \
+  -pkgpath gno.land/r/<your-address>/village/tavern/v7 \
   -gas-fee 1000000ugnot -gas-wanted 250000000 \
   -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
   <your-key-name>
@@ -289,13 +289,16 @@ Gno realms are immutable: once deployed, nobody can edit, pause or delete one, i
 | [v3](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v3) | Unused | Fixes the two issues in [Security](#security): `Buy` gets a `maxCost` limit, and tax keeps its rounding remainder. |
 | [v4](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v4) | Retired | v3 plus a one-time import, so the v2 village moved in rather than starting empty. Where the village grew to 12 holders. |
 | [v5](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v5) | Retired | Tended lots earn twice the dividend share of wilted ones, and the village's lifetime record moved in on chain with `ImportHistory`. One tend a day was enough for the full share. |
-| [v6](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6) | **Live** | Care slides: each tend in the last day adds 1% to a lot's share, up to double at 100 tends, and fades over a day. |
+| [v6](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6) | Retired | Care slides: each tend in the last day adds 1% to a lot's share, up to double at 100 tends, and fades over a day. Where the village grew to 16 holders, 62 lots and 5,194 transactions. |
+| [v7](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7) | **Live** | Fixes two tending issues a review found: a tend now settles tax first, so a burst just before a payout cannot take a double share of a quiet stretch, and only tends a minute or more apart count toward care. |
 
 **How the move was done.** v4 deployed closed. `web/scripts/snapshot-v2.mjs` read every v2 lot at block 1,678,014 and wrote [`migration/import-lots.txt`](migration/import-lots.txt), which is kept in the repo as the record. The deployer called `Import` with that data and exactly the sum of the deposits, then `Seal`, which opened play and turned `Import` off for good. Every lot was then read back from both realms and compared: all 34 lots and 9 holders match on owner, price, crop, tends, emoji and sign. Deposits differ only by the tax charged since the import. The web app adds v2's history (transaction count, tax paid, volume, buyouts, the activity feed and each player's earnings) to world 1, so the village's record carries on unbroken.
 
 **How the move into v5 was done.** v5 deployed closed. `web/scripts/snapshot.mjs` read every v4 lot at block 1,700,309 and the lifetime record of v2 and v4, and wrote [`migration/v4/`](migration/v4/). The deployer called `Import` with the 44 lots and exactly their 13.648175 GNOT of deposits, `ImportHistory` with the record (730 transactions, 648 tends, and each player's earnings and tends), then `Seal`. The verifier then matched all 44 lots against the import record. Unlike the v4 move, the history now lives in the realm itself: v5's `api/state` and `api/player` report it, and the app adds nothing.
 
 **How the move into v6 was done.** The same way, from v5 at block 1,700,776, into [`migration/v5/`](migration/v5/): 44 lots with exactly their 13.546131 GNOT of deposits, then the record (743 transactions, 660 tends), then `Seal`. v5 kept no per-day tend counts, so every lot moved in at the base share and builds its care again; v6 keeps the counts, so a later move can carry them.
+
+**How the move into v7 was done.** From v6 at block 1,722,296, into [`migration/v6/`](migration/v6/): 62 lots with exactly their 19.738970 GNOT of deposits, in two `Import` calls of 31 lots (one call would have needed more GNOT than the deployer held for the storage deposit, about 10 GNOT per half), then the record (5,194 transactions, 5,062 tends), then `Seal`. This time the care counts moved too, so the 37 lots tended in the last day kept their shares. The verifier then matched all 62 lots against the import record.
 
 **What could not move, and the limit on it.**
 
@@ -323,8 +326,8 @@ A review in December 2026 found and fixed these:
 - **The village is small.** 16 holders and 62 lots in one world, so buyouts are still few (28 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
 - **One leftover from the v2 move.** v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there. The most this can cost is the deployer's 13.1 test GNOT; see [Upgrades](#upgrades).
 - **The full gnoweb picture is heavy.** Drawing all 144 lots takes 672M gas, under a quarter of gnoweb's budget, but it is the slowest page.
-- **Immutable means no hotfixes.** A bug in a deployed version stays there; fixes ship at a new path, as v3 to v6 did.
-- **Each move leaves coins behind.** v2, v4 and v5 cannot be switched off: about 36 GNOT of old deposits and 42 GNOT of old dividends still sit in them. The game no longer reads or links them, but a holder who goes to an old realm directly can still take those coins out. It cannot touch the live village: v6 holds and owes only what was sent to v6, and the verifier checks that. Coins from an old realm are plain test GNOT in a wallet, like the faucet's. The deployer funded every deposit again in each new version; only the deployer's test GNOT is at stake.
+- **Immutable means no hotfixes.** A bug in a deployed version stays there; fixes ship at a new path, as v3 to v7 did.
+- **Each move leaves coins behind.** v2, v4, v5 and v6 cannot be switched off: about 56 GNOT of old deposits and 56 GNOT of old dividends still sit in them. The game no longer reads or links them, but a holder who goes to an old realm directly can still take those coins out. It cannot touch the live village: v7 holds and owes only what was sent to v7, and the verifier checks that. Coins from an old realm are plain test GNOT in a wallet, like the faucet's. The deployer funded every deposit again in each new version; only the deployer's test GNOT is at stake.
 - **The lifetime tax total includes v2's leftovers.** Tax is settled lazily, so the v2 deposits left behind kept being taxed after the move, and a late v2 transaction settled about 3.7 GNOT of it. The live realm's "tax paid" counts every coin of tax paid in any version, that included; `ImportHistory` runs once, so the figure stays.
 - **The time of day is yours, not the chain's.** The sky follows your device's clock and the season its calendar (northern hemisphere). Looks only.
 

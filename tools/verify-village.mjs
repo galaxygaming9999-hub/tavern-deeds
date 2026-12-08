@@ -23,9 +23,9 @@ import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6'
+const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7'
 const RPC = process.argv[3] ?? 'https://rpc.onyx.testnets.gno.land'
-// The import record each version was filled from: v6 from v5 (migration/v5),
+// The import record each version was filled from: v7 from v6 (migration/v6), v6 from v5 (migration/v5),
 // v5 from v4 (migration/v4), v4 from v2 (migration/).
 const FROM = { v7: 'v6', v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? ''
 const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', FROM)
