@@ -2,10 +2,12 @@ import { GnoWallet, MsgCall, MsgSend, decodeTxMessages } from '@gnolang/gno-js-c
 import { TransactionEndpoint, Tx } from '@gnolang/tm2-js-client'
 import { BUSY, hashTxBytes, isNetworkError, provider, readLog, rpcRefused } from './chain'
 import { config } from './config'
+import { isSealed, openFromBrowser, sealForBrowser } from './keystore'
 
-// The game wallet is a key kept in this browser's storage. It signs every
-// action directly, so there is no wallet pop-up per tap. Every action is
-// still an ordinary on-chain transaction from this address.
+// The game wallet is a key kept in this browser, encrypted with a lock that
+// never leaves it (see keystore.ts). It signs every action directly, so there
+// is no wallet pop-up per tap. Every action is still an ordinary on-chain
+// transaction from this address.
 
 const KEY_STORAGE = 'tavern-deeds:game-key:' + config.chainId
 
@@ -34,8 +36,27 @@ function fromHex(h: string): Uint8Array {
   return out
 }
 
-export function storedKey(): string | null {
-  return localStorage.getItem(KEY_STORAGE)
+/** Whether a game wallet is saved in this browser (it may still need opening). */
+export function hasStoredKey(): boolean {
+  return localStorage.getItem(KEY_STORAGE) !== null
+}
+
+/** The saved key, decrypted. A key saved before encryption is sealed on the way out. Throws KeyLockedError if it can't be opened. */
+export async function storedKey(): Promise<string | null> {
+  const v = localStorage.getItem(KEY_STORAGE)
+  if (!v) return null
+  if (isSealed(v)) return openFromBrowser(v)
+  if (isValidKeyHex(v)) {
+    await saveKey(v)
+    return v.trim().toLowerCase()
+  }
+  return null
+}
+
+/** 'browser' when the saved key is encrypted with this browser's lock; 'plain' where the browser can't do that. */
+export function keyProtection(): 'browser' | 'plain' | null {
+  const v = localStorage.getItem(KEY_STORAGE)
+  return v ? (isSealed(v) ? 'browser' : 'plain') : null
 }
 
 export function newKeyHex(): string {
@@ -54,8 +75,10 @@ export async function loadWallet(keyHex: string): Promise<GnoWallet> {
   return w
 }
 
-export function saveKey(keyHex: string) {
-  localStorage.setItem(KEY_STORAGE, keyHex.trim().toLowerCase())
+export async function saveKey(keyHex: string) {
+  const hex = keyHex.trim().toLowerCase()
+  // Fall back to the old plain storage only where this browser can't encrypt (no IndexedDB).
+  localStorage.setItem(KEY_STORAGE, (await sealForBrowser(hex)) ?? hex)
 }
 
 export function forgetKey() {

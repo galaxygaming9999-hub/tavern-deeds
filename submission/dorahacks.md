@@ -41,7 +41,7 @@ Price high and you pay more tax. Price low and someone takes your lot.
 - **The realm holds every rule.** Buy, reprice, top up, withdraw, abandon, tend, claim, foreclose. The web app only reads and signs. There is no admin and no owner key.
 - **Worlds of 50 holders.** When one fills, the 51st player's claim opens the next.
 - **gnoweb is a full client.** The realm draws the village as an isometric picture from the game's own sprites, with lot pages and transaction links.
-- **A game wallet signs without a pop-up**, so you can tap fast. A block watcher matches every transaction and shows its height, gas and confirm time. Each tap says in words whether it's sending, in block #n, or why the chain refused it.
+- **A game wallet signs without a pop-up**, so you can tap fast. Its key is stored encrypted and locked to the browser, and the same private key opens it in Adena. A block watcher matches every transaction and shows its height, gas and confirm time. Each tap says in words whether it's sending, in block #n, or why the chain refused it.
 - **The rules ship as a package**, `harberger/v1`. **The Signboard** is a second realm built on it without changing a line: six hanging signs you buy, write on and get bought out of.
 
 ## Played for real
@@ -67,7 +67,7 @@ On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carri
 
 ## Honest limits
 
-- It's testnet only, and the game wallet's key sits unencrypted in the browser. Keep only test GNOT in it.
+- It's testnet only. The game wallet's key is stored encrypted and locked to the browser, but the page uses it while the game is open, as any browser wallet does. Keep only test GNOT in it, and keep a copy of the private key the game shows you.
 - The faucet's captcha can be flaky. The `?demo` link needs nothing.
 - Each tend costs about 0.013 GNOT in gas.
 - The village is still small: one world, 16 holders.

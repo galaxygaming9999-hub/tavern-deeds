@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, ExternalLink, KeyRound } from 'lucide-react'
+import { Copy, ExternalLink, KeyRound, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { config } from '@/lib/config'
 import { fmtGnot, HAT_NAMES, hatIndex, parseGnot } from '@/lib/econ'
 import { connectAdena, fundFromAdena, hasAdena } from '@/lib/adena'
-import { forgetKey, isValidKeyHex, newKeyHex, storedKey, type Engine } from '@/lib/wallet'
+import { forgetKey, isValidKeyHex, keyProtection, newKeyHex, storedKey, type Engine } from '@/lib/wallet'
 import { GoldButton, WoodButton } from './Panels'
 import { demoURL, HatSwatch, realGameURL } from './Hud'
 
@@ -20,6 +20,7 @@ export function WalletDialog({
   balance,
   engine,
   activateKey,
+  keyProblem,
   onForget,
 }: {
   open: boolean
@@ -28,6 +29,7 @@ export function WalletDialog({
   balance: number | null
   engine: Engine | null
   activateKey: (hex: string) => Promise<string>
+  keyProblem?: string | null
   onForget: () => void
 }) {
   const [importing, setImporting] = useState(false)
@@ -35,15 +37,18 @@ export function WalletDialog({
   const [adena, setAdena] = useState<string | null>(null)
   const [fundIn, setFundIn] = useState('10')
   const [busy, setBusy] = useState(false)
-  const [reveal, setReveal] = useState(false)
+  const [reveal, setReveal] = useState<string | null>(null)
+  /** The key of a wallet made just now, shown until the player says they saved it. */
+  const [fresh, setFresh] = useState<string | null>(null)
   const [forgetSure, setForgetSure] = useState(false)
   const [cashTo, setCashTo] = useState('')
 
   async function create() {
     setBusy(true)
     try {
-      await activateKey(newKeyHex())
-      toast.success('Game wallet ready. Fund it to start playing.')
+      const k = newKeyHex()
+      await activateKey(k)
+      setFresh(k)
     } catch (e) {
       toast.error(String(e))
     } finally {
@@ -52,10 +57,11 @@ export function WalletDialog({
   }
 
   async function doImport() {
-    if (!isValidKeyHex(importKey)) return toast.error('That is not a 64-character hex key.')
+    const key = importKey.trim().replace(/^0x/i, '')
+    if (!isValidKeyHex(key)) return toast.error("That isn't a private key: it should be 64 characters of 0-9 and a-f.")
     setBusy(true)
     try {
-      await activateKey(importKey)
+      await activateKey(key)
       setImporting(false)
       setImportKey('')
       toast.success('Game wallet restored.')
@@ -63,6 +69,14 @@ export function WalletDialog({
       toast.error(String(e))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function showKey() {
+    try {
+      setReveal(await storedKey())
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -155,17 +169,32 @@ export function WalletDialog({
         <DialogHeader>
           <DialogTitle className="pixel text-xl text-amber">Game wallet</DialogTitle>
           <DialogDescription className="text-[13.5px] leading-relaxed">
-            A key that lives in this browser and signs your moves directly, so there's no pop-up per tap. Every move is still a real Gno.land
-            transaction from this address. Testnet GNOT only.
+            A wallet that lives in this browser, encrypted and locked to it, and signs your moves directly, so there's no pop-up per tap.
+            Every move is still a real Gno.land transaction from this address. Testnet GNOT only.
           </DialogDescription>
         </DialogHeader>
 
+        {!address && keyProblem && (
+          <p className="rounded-[4px] border border-[#8f2a24] bg-[#3a1715] p-3 text-[13px] leading-relaxed text-foreground">{keyProblem}</p>
+        )}
+
         {!address && !importing && (
           <div className="grid gap-3">
-            <GoldButton disabled={busy} onClick={create}>
-              Create my game wallet
-            </GoldButton>
-            <WoodButton onClick={() => setImporting(true)}>I have a key to restore</WoodButton>
+            {keyProblem ? (
+              <>
+                <GoldButton onClick={() => setImporting(true)}>Paste my private key</GoldButton>
+                <WoodButton disabled={busy} onClick={create}>
+                  Make a new game wallet instead
+                </WoodButton>
+              </>
+            ) : (
+              <>
+                <GoldButton disabled={busy} onClick={create}>
+                  Create my game wallet
+                </GoldButton>
+                <WoodButton onClick={() => setImporting(true)}>I have a private key</WoodButton>
+              </>
+            )}
             <a href={demoURL()} className="text-center text-[13px] font-bold text-amber underline-offset-2 hover:underline">
               Just looking? Try the demo: no wallet, no GNOT
             </a>
@@ -174,8 +203,18 @@ export function WalletDialog({
 
         {!address && importing && (
           <div className="grid gap-3">
-            <Label htmlFor="importkey">Private key (64 hex characters)</Label>
-            <Input id="importkey" value={importKey} onChange={(e) => setImportKey(e.target.value)} autoComplete="off" spellCheck={false} className="tabular" />
+            <Label htmlFor="importkey">Private key (64 characters)</Label>
+            <Input
+              id="importkey"
+              type="password"
+              value={importKey}
+              onChange={(e) => setImportKey(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && doImport()}
+              autoComplete="off"
+              spellCheck={false}
+              className="tabular"
+            />
+            <p className="text-xs text-muted-foreground">The key you saved from this game, or one exported from Adena.</p>
             <GoldButton disabled={busy} onClick={doImport}>
               Restore
             </GoldButton>
@@ -183,7 +222,35 @@ export function WalletDialog({
           </div>
         )}
 
-        {address && (
+        {address && fresh && (
+          <div className="grid gap-3">
+            <div className="grid gap-2 rounded-[4px] border border-[#8a6a2c] bg-black/30 p-3">
+              <h3 className="text-[15px] font-extrabold text-gold">Save your private key now</h3>
+              <p className="text-[13px] leading-relaxed text-muted-foreground">
+                This key <b className="text-foreground">is</b> your wallet. Copy it somewhere safe, like a password manager or a note in Google
+                Drive. To play on another browser or computer, paste it there. It also opens this wallet in Adena (Add account, Import private
+                key).
+              </p>
+              <div className="flex items-center gap-2 rounded-[4px] bg-black/40 p-2">
+                <code className="tabular min-w-0 flex-1 text-[11px] break-all text-foreground">{fresh}</code>
+                <button onClick={() => copy(fresh, 'Private key')} className="grid size-8 place-items-center rounded-[4px] text-muted-foreground hover:text-amber" aria-label="Copy private key">
+                  <Copy className="size-4" />
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">Anyone with this key controls the wallet. Never share it. Nobody from the game will ask for it.</p>
+            </div>
+            <GoldButton
+              onClick={() => {
+                setFresh(null)
+                toast.success('Game wallet ready. Fund it to start playing.')
+              }}
+            >
+              I saved it
+            </GoldButton>
+          </div>
+        )}
+
+        {address && !fresh && (
           <div className="grid gap-5">
             <div className="flex items-center gap-3 rounded-[4px] bg-black/25 p-3">
               <HatSwatch addr={address} className="size-8" />
@@ -257,19 +324,28 @@ export function WalletDialog({
             </section>
 
             <section className="grid gap-2.5">
-              <h3 className="text-[14px] font-extrabold tracking-wide text-foreground">Back up your key</h3>
-              <p className="text-xs text-muted-foreground">Clearing this browser's data deletes the key, and with it your lots and coins. Save it somewhere safe. Anyone with it controls this wallet.</p>
+              <h3 className="text-[14px] font-extrabold tracking-wide text-foreground">Your private key</h3>
+              <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Lock className="mt-px size-3.5 shrink-0 text-amber" />
+                {keyProtection() === 'browser'
+                  ? "Saved here encrypted and locked to this browser. Copying this browser's files to another computer won't carry it."
+                  : "This browser can't encrypt it, so it's saved here as plain text."}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Keep a copy somewhere safe. It's how you play on another browser or computer, and it opens this wallet in Adena too. Without it,
+                clearing this browser's data loses the wallet and its lots and coins.
+              </p>
               {reveal ? (
                 <div className="flex items-center gap-2 rounded-[4px] bg-black/40 p-2">
-                  <code className="tabular min-w-0 flex-1 text-[11px] break-all text-foreground">{storedKey()}</code>
-                  <button onClick={() => copy(storedKey() ?? '', 'Key')} className="grid size-8 place-items-center rounded-[4px] text-muted-foreground hover:text-amber" aria-label="Copy key">
+                  <code className="tabular min-w-0 flex-1 text-[11px] break-all text-foreground">{reveal}</code>
+                  <button onClick={() => copy(reveal, 'Private key')} className="grid size-8 place-items-center rounded-[4px] text-muted-foreground hover:text-amber" aria-label="Copy private key">
                     <Copy className="size-4" />
                   </button>
                 </div>
               ) : (
-                <WoodButton onClick={() => setReveal(true)}>
+                <WoodButton onClick={showKey}>
                   <span className="inline-flex items-center gap-2">
-                    <KeyRound className="size-4" /> Show my key
+                    <KeyRound className="size-4" /> Show my private key
                   </span>
                 </WoodButton>
               )}
@@ -283,11 +359,11 @@ export function WalletDialog({
                   onClick={() => {
                     forgetKey()
                     setForgetSure(false)
-                    setReveal(false)
+                    setReveal(null)
                     onForget()
                   }}
                 >
-                  Yes, remove it. I saved the key.
+                  Yes, remove it. I saved my private key.
                 </WoodButton>
               )}
             </section>

@@ -22,7 +22,7 @@ const MAX_IN_FLIGHT = 24
 const WORLD_FIRST = new Set(['Buy', 'SetPrice', 'TopUp', 'Withdraw', 'Abandon', 'Decorate', 'Tend', 'Poke'])
 
 export default function App() {
-  const { session, activateKey, onTx, setEngine } = useChain()
+  const { session, activateKey, keyProblem, onTx, setEngine } = useChain()
   const { board, player, balance, address, engine, txs, ticker, world, setWorld, worlds } = session
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tickerRef = useRef<HTMLDivElement>(null)
@@ -36,6 +36,12 @@ export default function App() {
   const released = useRef(new Set<string>()) // lots the player abandoned: not a loss
   useNotices(board, address, player, released)
   useEffect(() => onMuteChange(setMutedState), [])
+  // a saved wallet this browser can no longer open: say so once, and open the wallet to restore it
+  useEffect(() => {
+    if (!keyProblem) return
+    toast.error('Your saved game wallet needs restoring.', { description: 'Use your backup file or key.' })
+    setWalletOpen(true)
+  }, [keyProblem])
   const [music, setMusicState] = useState(isMusicOn)
   useEffect(() => onMusicChange(setMusicState), [])
   // browsers only allow audio after the player interacts: start the music then
@@ -323,6 +329,7 @@ export default function App() {
         balance={balance}
         engine={engine}
         activateKey={activateKey}
+        keyProblem={keyProblem}
         onForget={() => setEngine(null)}
       />
       <Guide

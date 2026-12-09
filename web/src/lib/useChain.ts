@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { blockInfo, readBalance, readPlayer, readState, readWorlds, recentBlocks, rpcPausedFor, type BoardState, type PlayerState, type WorldsState } from './chain'
 import { config } from './config'
 import { SimEngine } from './sim'
+import { KeyLockedError } from './keystore'
 import { loadWallet, saveKey, storedKey, TxEngine, type Engine, type TrackedTx } from './wallet'
 
 export type Ticker = {
@@ -40,6 +41,8 @@ export function useChain() {
   const [txs, setTxs] = useState<TrackedTx[]>([])
   const [ticker, setTicker] = useState<Ticker>({ height: 0, blockMs: null, txsInBlock: 0, recentTxs: 0, online: true })
   const [error, setError] = useState<string | null>(null)
+  /** Set when a saved game wallet can't be opened in this browser (its lock was cleared). */
+  const [keyProblem, setKeyProblem] = useState<string | null>(null)
   const txsRef = useRef<TrackedTx[]>([])
   const listeners = useRef(new Set<(tx: TrackedTx) => void>())
   const address = engine?.address ?? null
@@ -138,7 +141,8 @@ export function useChain() {
     async (keyHex: string) => {
       const w = await loadWallet(keyHex)
       const addr = await w.getAddress()
-      saveKey(keyHex)
+      await saveKey(keyHex)
+      setKeyProblem(null)
       const eng = new TxEngine(w, addr)
       eng.onChange = upsert
       txsRef.current = []
@@ -157,8 +161,9 @@ export function useChain() {
       setEngine(eng)
       return
     }
-    const k = storedKey()
-    if (k) activateKey(k).catch((e) => setError(String(e)))
+    storedKey()
+      .then((k) => (k ? activateKey(k) : null))
+      .catch((e) => (e instanceof KeyLockedError ? setKeyProblem(e.message) : setError(e instanceof Error ? e.message : String(e))))
   }, [activateKey, upsert])
 
   // One loop watches the chain, gently: the public RPC shuts out an address
@@ -265,5 +270,5 @@ export function useChain() {
   }, [])
 
   const session: Session = { world, setWorld, worlds, board, player, balance, address, engine, txs, ticker, gameTx, error }
-  return { session, activateKey, refreshBoard, refreshMe, onTx, setEngine }
+  return { session, activateKey, keyProblem, refreshBoard, refreshMe, onTx, setEngine }
 }

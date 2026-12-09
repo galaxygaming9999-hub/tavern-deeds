@@ -315,12 +315,12 @@ A review in December 2026 found and fixed these:
 
 - **Migration (v4).** `Import` and `Seal` check the caller is `Admin`; `Import` refuses lots already held, holders seated in another world, more than 50 holders, emoji outside the palette, and any payment that is not exactly the sum of the deposits, so the realm stays solvent. Players cannot act until `Seal`, so nobody can claim a lot the import is about to fill.
 
-`web/scripts/exploit-check.ts` replays both realm issues against the demo chain's port of the rules and checks they are closed. The game wallet's key is kept unencrypted in the browser: it is a testnet wallet, so keep only testnet GNOT in it.
+`web/scripts/exploit-check.ts` replays both realm issues against the demo chain's port of the rules and checks they are closed. The game wallet's key is stored encrypted (AES-GCM) with a lock key the browser creates as non-extractable and keeps in IndexedDB, so a copy of the browser's storage carries only ciphertext; keys saved by older versions are encrypted on the next visit. The game shows the private key once when the wallet is made, and on request, so the player can keep a copy and paste it into another browser or into Adena. It is a testnet wallet: keep only testnet GNOT in it.
 
 ## Honest limits
 
 - **Testnet only.** It runs on Onyx with test GNOT. It is a game, not an investment.
-- **The game wallet key is kept unencrypted in the browser** so taps need no pop-up. Keep only testnet GNOT in it, and back it up: clearing browser data deletes it.
+- **The game wallet signs from the browser** so taps need no pop-up. Its key is stored encrypted and locked to the browser, but while the game is open the page can use it, so a malicious browser extension could too, as with any browser wallet. Keep only testnet GNOT in it, and keep a copy of the private key: clearing browser data loses the wallet otherwise.
 - **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
 - **Every tend costs gas** (about 0.013 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free.
 - **The village is small.** 16 holders and 62 lots in one world, so buyouts are still few (28 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
