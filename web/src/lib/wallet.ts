@@ -88,14 +88,15 @@ export function forgetKey() {
 // Starting gas budgets per action. Measured on a local chain, then given
 // headroom. The engine raises a budget whenever the chain reports more gas
 // used than this, so taps never need a simulation round-trip.
-// Tend is the fast tap, so it never waits for a simulation: about 6M on a
-// local chain and about 8.7M on Onyx (most of it is loading the realm),
-// budgeted at 13M (0.013 GNOT a tap).
+// Tend is the fast tap, so it never waits for a simulation. Since v7 the
+// first tend in a block also settles every lot's tax: on Onyx with 62 lots a
+// plain tend uses about 10M and a settling one 20-45M, so it is budgeted at
+// 60M (0.06 GNOT a tap) to land the first time either way.
 // Other actions are simulated first, which also turns a doomed move (lot
 // already taken, deposit too small) into a clear message with no fee spent;
 // these figures are only the fallback if simulation is unavailable.
 const GAS: Record<string, number> = {
-  Tend: 13_000_000,
+  Tend: 60_000_000,
   Buy: 30_000_000,
   SetPrice: 20_000_000,
   TopUp: 20_000_000,
@@ -171,7 +172,8 @@ export class TxEngine {
   learnFromError(method: string, raw: string): boolean {
     const used = gasFromError(raw)
     if (!used) return false
-    this.raise(method, Math.max(this.gas[method] ?? 0, Math.ceil(used * 1.6)))
+    // The reported figure is only where it ran out, not what it needed: at least double the budget, so one retry is enough.
+    this.raise(method, Math.max((this.gas[method] ?? 0) * 2, Math.ceil(used * 2)))
     return true
   }
 

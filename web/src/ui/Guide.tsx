@@ -108,7 +108,7 @@ const STEPS: Step[] = [
           day wilts, and <b>a wilted lot earns half a dividend share</b>. One tend a day keeps the full share; tending more only raises your level.
         </p>
         <p>
-          Each tend is its own transaction, costing only gas (about 0.013 GNOT). Tap fast: the ticker shows each one confirming and how long the
+          Each tend is its own transaction, costing only gas (up to about 0.06 GNOT). Tap fast: the ticker shows each one confirming and how long the
           chain took. <b>It's a live benchmark of Gno.land.</b>
         </p>
       </>

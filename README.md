@@ -91,7 +91,7 @@ Testnet only. Clearing browser data deletes the key.
 
 - Transactions are signed one after another with a locally tracked sequence number and broadcast without waiting for a block, so a burst of taps lands in the next one or two blocks.
 - A block watcher reads every block over RPC, matches transaction hashes (SHA-256 of the raw transaction) and reports each one's height, gas used and confirm time.
-- Tend uses a fixed gas budget (13M; about 8.7M is used on Onyx, mostly loading the realm, about 0.013 GNOT a tap), so a tap never waits for a simulation. The action bar shows each tap's state in words: sending, in block #n, or the chain's reason for refusing it. The budget rises on its own if the chain reports more gas used, and the game remembers it across visits.
+- Tend uses a fixed gas budget (60M, 0.06 GNOT a tap), so a tap never waits for a simulation. A plain tend uses about 10M on Onyx; since v7 the first tend in a block also settles every lot's tax, which takes 20-45M with 62 lots, and the budget covers that. The action bar shows each tap's state in words: sending, in block #n, or the chain's reason for refusing it. The budget rises on its own if the chain reports more gas used, and the game remembers it across visits.
 - Every other action is simulated first. That sets an exact gas budget, and a move the rules would refuse (lot already taken, deposit too small) fails with a clear message and no fee.
 
 Measured on a local chain: a 12-tap burst confirmed 12 of 12, several in the same block, in 1.0 to 1.4 seconds each.
@@ -171,7 +171,7 @@ A parity test in the realm (`deeds/parity_test.gno`) runs 400 actions through bo
 | Worlds | Filling a world to 50 holders, sending the 51st player to world 2, one world per holder, foreclosure freeing a seat |
 | Demo rules | 29 checks run the realm's own test scenarios, the care rule included, against the demo chain's TypeScript port, also in CI |
 | Deploy | 174,521 bytes of storage and 142M gas on Onyx (about 18.5 GNOT), at block 1,669,586 |
-| Gas per move | Tend about 8.7M on Onyx (6M on a local chain), claim about 13M |
+| Gas per move | Tend about 10M on Onyx, or 20-45M when it is the first in a block and settles every lot's tax; claim about 13M |
 | Live check | `node tools/verify-village.mjs`: solvency, seats, lots and migration against the live chain |
 | Page cost | Drawing the full 144-lot village for gnoweb takes 672M gas, under a quarter of a gnoweb page's budget of about 3B |
 | Speed | A 12-tap burst of tends confirmed 12 of 12 in 1.0 to 1.4 seconds each on a local chain |
@@ -322,7 +322,7 @@ A review in December 2026 found and fixed these:
 - **Testnet only.** It runs on Onyx with test GNOT. It is a game, not an investment.
 - **The game wallet signs from the browser** so taps need no pop-up. Its key is stored encrypted and locked to the browser, but while the game is open the page can use it, so a malicious browser extension could too, as with any browser wallet. Keep only testnet GNOT in it, and keep a copy of the private key: clearing browser data loses the wallet otherwise.
 - **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
-- **Every tend costs gas** (about 0.013 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free.
+- **Every tend costs gas** (up to about 0.06 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free. Since v7 the first tend in each block settles every lot's tax, which costs several times a plain tend; making that cheaper needs a new realm version.
 - **The village is small.** 16 holders and 62 lots in one world, so buyouts are still few (28 so far) and the second world has never opened. The tests fill a world to 50 and send the 51st player on.
 - **One leftover from the v2 move.** v2 cannot be switched off, so a v2 holder could still withdraw their old deposit there. The most this can cost is the deployer's 13.1 test GNOT; see [Upgrades](#upgrades).
 - **The full gnoweb picture is heavy.** Drawing all 144 lots takes 672M gas, under a quarter of gnoweb's budget, but it is the slowest page.

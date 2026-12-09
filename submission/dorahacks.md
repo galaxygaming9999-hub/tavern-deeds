@@ -69,7 +69,7 @@ On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carri
 
 - It's testnet only. The game wallet's key is stored encrypted and locked to the browser, but the page uses it while the game is open, as any browser wallet does. Keep only test GNOT in it, and keep a copy of the private key the game shows you.
 - The faucet's captcha can be flaky. The `?demo` link needs nothing.
-- Each tend costs about 0.013 GNOT in gas.
+- Each tend costs up to about 0.06 GNOT in gas: since v7 the first tend in a block settles every lot's tax, which costs several times a plain tap.
 - The village is still small: one world, 16 holders.
 - Old versions can't be switched off. The game no longer reads them, but an old holder could still withdraw an old deposit there directly. The live village is unaffected, and only the deployer's test GNOT is at stake.
 
