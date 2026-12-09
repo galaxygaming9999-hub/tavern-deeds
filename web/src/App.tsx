@@ -256,9 +256,12 @@ export default function App() {
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-3">
-          <div className="board-panel pointer-events-auto hidden rounded-md px-3 py-2 sm:block">
-            <div className="pixel text-[19px] leading-none text-amber">Tavern Deeds</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">a Harberger village on Gno.land</div>
+          <div className="board-panel pointer-events-auto hidden items-center gap-2.5 rounded-md py-1.5 pr-3 pl-1.5 sm:flex">
+            <img src="./favicon.svg" alt="" width={36} height={36} className="size-9 shrink-0 [image-rendering:pixelated]" />
+            <div>
+              <div className="pixel text-[19px] leading-none text-amber">Tavern Deeds</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">a Harberger village on Gno.land</div>
+            </div>
           </div>
           <WalletChip address={address} balance={balance} onClick={openWallet} />
           <WorldSwitcher world={world} worlds={worlds} seat={player?.seat ?? 0} onChange={setWorld} />
