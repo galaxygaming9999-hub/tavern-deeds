@@ -1,6 +1,6 @@
 # Tavern Deeds: DoraHacks submission text
 
-Paste each section into the matching DoraHacks field. Swap in the video link once it's up.
+Paste each section into the matching DoraHacks field. 
 
 ---
 
@@ -16,7 +16,7 @@ Paste each section into the matching DoraHacks field. Swap in the video link onc
 - harberger package: https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - Signboard, a second realm on the package: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - Code: https://github.com/galaxygaming9999-hub/tavern-deeds
-- Video: VIDEO_LINK
+- Video: https://youtu.be/EBnKvVP4TJc
 
 ---
 
@@ -31,7 +31,7 @@ Tavern Deeds is a night-time village of 144 lots, held under a **Harberger tax**
 1. **Claim** an empty lot for 1 GNOT and **name your own price**.
 2. **Pay 2% of that price a day** from a deposit.
 3. **Anyone can buy you out** at your price, at any time. You get paid at once, plus your unused deposit.
-4. **Every coin of tax goes to the people holding lots**, through a dividend pool anyone can claim from. Care pays: each tend in the last day adds 1% to a lot's share, up to double at 100 tends.
+4. **Every coin of tax goes to the people holding lots**, through a dividend pool anyone can claim from. Care pays: each tend in the last day adds 1% to a lot's share, up to double at 100 tends a minute or more apart.
 5. **Tend your crop**: each tap is one transaction that costs only gas. Crops grow to gold, then climb harvest levels that never end, each with a title. Tends past 100 a day raise your level but earn nothing extra, and care fades over a day.
 
 Price high and you pay more tax. Price low and someone takes your lot.
@@ -58,7 +58,7 @@ On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carri
 
 - **Verify it yourself:** `node tools/verify-village.mjs` reads the live realm and its coin balance over RPC, with no code shared with the app. It checks solvency, seats, lots, the migration record and the dividend shares. All five pass.
 - **Tests:**
-  - 34 realm tests and 13 package tests;
+  - 36 realm tests and 13 package tests;
   - a 400-action parity test between the package and the realm;
   - a solvency check after each of 300 mixed actions;
   - Signboard tests with real coin flows.

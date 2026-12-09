@@ -15,7 +15,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7 (Onyx testnet). The whole village moved in from [v6](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6), lots and lifetime record, which carries the record of every version before it, back to the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Upgrades](#upgrades) for why there are versions and what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Signboard (a second realm on the same package):** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
-- **Demo video:** coming soon
+- **Demo video:** https://youtu.be/EBnKvVP4TJc
 
 ## Try it in 30 seconds
 
@@ -216,7 +216,7 @@ cd gno
 make install          # installs gno, gnokey and gnodev
 ```
 
-**Realm tests** (34 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
+**Realm tests** (36 tests, gno v1.8.1; the parity test needs the harberger package next to the realm in `gno/examples`):
 
 ```sh
 cd deeds
