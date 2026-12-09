@@ -16,6 +16,7 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
 - **Signboard (a second realm on the same package):** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - **Demo video:** https://youtu.be/EBnKvVP4TJc
+- **DoraHacks entry (Gnome Tavern Hackathon):** https://dorahacks.io/build/53830
 
 ## Try it in 30 seconds
 

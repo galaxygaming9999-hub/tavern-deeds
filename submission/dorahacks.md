@@ -17,6 +17,7 @@ Paste each section into the matching DoraHacks field.
 - Signboard, a second realm on the package: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard
 - Code: https://github.com/galaxygaming9999-hub/tavern-deeds
 - Video: https://youtu.be/EBnKvVP4TJc
+- DoraHacks entry: https://dorahacks.io/build/53830
 
 ---
 
