@@ -215,7 +215,7 @@ export function useChain() {
                 const head = byHeight.get(hh)
                 if (head && !head.numTxs) { seen = hh; continue }
                 const h = { height: hh }
-                const info = await blockInfo(h.height)
+                const info = await blockInfo(h.height, !!head?.numTxs)
                 info.txHashes.forEach((hash, i) => {
                   const tx = txsRef.current.find((t) => t.hash === hash && t.status === 'pending')
                   if (!tx) return
@@ -253,6 +253,9 @@ export function useChain() {
           setTicker((tk) => ({ ...tk, online: false }))
         }
       }
+      // a move of ours is waiting: look every second, so it shows as confirmed
+      // about a second after its block, not up to three
+      if (!config.demo && wait === 3000 && txsRef.current.some((t) => t.status === 'pending')) wait = 1000
       if (!stopped) timer = setTimeout(tick, wait)
     }
     let timer = setTimeout(tick, 300)

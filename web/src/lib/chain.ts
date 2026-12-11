@@ -256,8 +256,15 @@ export type BlockInfo = {
   results: { error: string | null; rawError?: string; gasUsed: number }[]
 }
 
-export async function blockInfo(height: number): Promise<BlockInfo> {
+export async function blockInfo(height: number, hasTxs = false): Promise<BlockInfo> {
   if (config.demo) return simReads.block(height)
+  type Results = {
+    results: { deliver_tx: { ResponseBase: { Error: unknown; Log: string }; GasUsed: string }[] | null }
+  }
+  // When the header already says the block holds transactions, ask for the
+  // block and its results at once: one round trip instead of two.
+  const early = hasTxs ? rpc<Results>('block_results', { height: String(height) }) : null
+  early?.catch(() => {})
   const b = await rpc<{
     block: { header: { time: string }; data: { txs: string[] | null } }
   }>('block', { height: String(height) })
@@ -265,9 +272,7 @@ export async function blockInfo(height: number): Promise<BlockInfo> {
   const txHashes = await Promise.all(txs.map(hashTx))
   let results: BlockInfo['results'] = []
   if (txs.length > 0) {
-    const r = await rpc<{
-      results: { deliver_tx: { ResponseBase: { Error: unknown; Log: string }; GasUsed: string }[] | null }
-    }>('block_results', { height: String(height) })
+    const r = await (early ?? rpc<Results>('block_results', { height: String(height) }))
     results = (r.results.deliver_tx ?? []).map((d) => ({
       error: d.ResponseBase.Error ? readLog(d.ResponseBase.Log) : null,
       rawError: d.ResponseBase.Error ? d.ResponseBase.Log : undefined,
