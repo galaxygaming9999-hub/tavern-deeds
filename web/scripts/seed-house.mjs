@@ -130,6 +130,17 @@ async function call(func, args, send = 0) {
   return used
 }
 
+// a house lot whose label didn't land (a slow node can drop the second call): label it now
+for (const p of s.plots.filter((p) => p.owner === address && (p.label !== LABEL || p.emoji !== EMOJI))) {
+  try {
+    await call('Decorate', [String(s.world), String(p.x), String(p.y), EMOJI, LABEL])
+    console.log(`(${p.x},${p.y}) labelled`)
+  } catch (e) {
+    console.log(`(${p.x},${p.y}) label skipped: ${String(e?.message ?? e).split('\n')[0].slice(0, 160)}`)
+    seq = BigInt((await retry(() => provider.getAccount(address))).BaseAccount.sequence)
+  }
+}
+
 let done = 0
 for (const k of targets) {
   const [x, y] = k.split(',')
