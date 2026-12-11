@@ -40,7 +40,7 @@ Real players on the Onyx testnet, across every version of the village (v2, v4, v
 | Tends | 5,062 |
 | Buyouts at the holder's price | 28 |
 | Coins moved | 222 GNOT in claims and buyouts; 76.3 GNOT of tax and claim fees shared with holders (3.7 GNOT of that tax from v2's leftover deposits, see Honest limits) |
-| Now | 16 holders, 62 of 144 lots held in world 1 |
+| Now | 6 holders, 33 of 144 lots held in world 1 (24 of them house lots; peak: 16 holders and 62 lots) |
 
 `tools/verify-village.mjs` reads the live realm and its coin balance over RPC and checks it independently of the web app. Plain Node 18+, no dependencies:
 

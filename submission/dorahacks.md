@@ -53,7 +53,7 @@ On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carri
 - 5,062 tends;
 - 28 buyouts at the holder's price;
 - 222 GNOT moved, with 76.3 GNOT of tax and fees shared with holders;
-- 16 holders and 62 lots today.
+- 6 holders and 33 lots today, 24 of them house lots (at its peak, 16 holders and 62 lots).
 
 ## Trust, checked
 
