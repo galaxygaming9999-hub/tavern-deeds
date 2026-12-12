@@ -3,6 +3,7 @@
 // chain: plain Node 18+, no dependencies, no code shared with the web app.
 //
 //   node tools/verify-village.mjs [realm path] [rpc url]
+//   node tools/verify-village.mjs --mainnet          the same realm on Gno.land mainnet
 //
 // It reads the realm's own JSON pages and its coin balance over RPC, then checks:
 //   1. Solvency: the realm holds at least every deposit plus every dividend it
@@ -23,11 +24,13 @@ import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const REALM = process.argv[2] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7'
-const RPC = process.argv[3] ?? 'https://rpc.onyx.testnets.gno.land'
+const MAINNET = process.argv.includes('--mainnet')
+const args = process.argv.slice(2).filter((a) => a !== '--mainnet')
+const REALM = args[0] ?? 'gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7'
+const RPC = args[1] ?? (MAINNET ? 'https://rpc.gno.land' : 'https://rpc.onyx.testnets.gno.land')
 // The import record each version was filled from: v7 from v6 (migration/v6), v6 from v5 (migration/v5),
-// v5 from v4 (migration/v4), v4 from v2 (migration/).
-const FROM = { v7: 'v6', v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? ''
+// v5 from v4 (migration/v4), v4 from v2 (migration/). The mainnet village started empty: no record.
+const FROM = MAINNET ? 'none' : ({ v7: 'v6', v6: 'v5', v5: 'v4' }[REALM.split('/').pop()] ?? '')
 const MIGRATION = join(dirname(fileURLToPath(import.meta.url)), '..', 'migration', FROM)
 const IMPORT = join(MIGRATION, 'import-lots.txt')
 const SNAPSHOT_HEIGHT = existsSync(join(MIGRATION, 'snapshot.json'))
