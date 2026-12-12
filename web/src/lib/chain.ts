@@ -224,6 +224,8 @@ async function rpc<T>(method: string, params: Record<string, unknown>): Promise<
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+      // a node that takes the connection but never answers must not hang the game
+      signal: AbortSignal.timeout(15_000),
     })
   } catch {
     rpcRefused()
