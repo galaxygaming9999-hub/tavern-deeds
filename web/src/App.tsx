@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { Game, type Focus } from '@/game/engine'
-import { useChain } from '@/lib/useChain'
+import { NOT_HERE, useChain } from '@/lib/useChain'
 import { ActionBar } from '@/ui/ActionBar'
 import { ChainTicker, MapControls, WalletChip, WorldSwitcher } from '@/ui/Hud'
 import { BoardPanel, PlotPanel, PoolPanel, TavernPanel, type Act, type ActOpts } from '@/ui/Panels'
@@ -316,7 +316,7 @@ export default function App() {
 
       {!board && (
         <div className="board-panel absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md px-5 py-4 text-center">
-          <div className="pixel text-amber">{session.error ? 'Cannot reach the chain' : 'Lighting the lanterns…'}</div>
+          <div className="pixel text-amber">{session.error === NOT_HERE ? 'Not open here yet' : session.error ? 'Cannot reach the chain' : 'Lighting the lanterns…'}</div>
           {session.error && <div className="mt-1 max-w-xs text-xs text-muted-foreground">{session.error}</div>}
         </div>
       )}

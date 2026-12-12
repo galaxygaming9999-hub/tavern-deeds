@@ -170,7 +170,8 @@ export function WalletDialog({
           <DialogTitle className="pixel text-xl text-amber">Game wallet</DialogTitle>
           <DialogDescription className="text-[13.5px] leading-relaxed">
             A wallet that lives in this browser, encrypted and locked to it, and signs your moves directly, so there's no pop-up per tap.
-            Every move is still a real Gno.land transaction from this address. Testnet GNOT only.
+            Every move is still a real Gno.land transaction from this address.{' '}
+            {config.mainnet ? <b className="text-amber">This is mainnet: every move spends real GNOT. Keep in it only what you'd spend on a game.</b> : 'Testnet GNOT only.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -283,8 +284,12 @@ export function WalletDialog({
                   <WoodButton onClick={linkAdena}>Connect Adena (one approval per transfer)</WoodButton>
                 )
               ) : (
-                <p className="text-[13px] text-muted-foreground">No Adena found in this browser. Use the faucet below, or install Adena from adena.app.</p>
+                <p className="text-[13px] text-muted-foreground">
+                  No Adena found in this browser. {config.faucet ? 'Use the faucet below, or install Adena from adena.app.' : 'Install Adena from adena.app, or send GNOT to the address above from any Gno wallet.'}
+                </p>
               )}
+              {config.faucet ? (
+                <>
               <a
                 href={config.faucet}
                 target="_blank"
@@ -306,6 +311,13 @@ export function WalletDialog({
                 <a href={demoURL()} className="text-[13px] font-bold text-amber underline-offset-2 hover:underline">
                   No testnet GNOT yet? Try the demo first
                 </a>
+              )}
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  <b className="text-foreground">There's no faucet on mainnet.</b> Send GNOT from Adena or any Gno wallet to the address above. A lot
+                  costs about 1.3 GNOT to claim, and a tend up to about 0.06 GNOT of gas, so 5 GNOT is a lot plus about 60 tends.
+                </p>
               )}
             </section>
 

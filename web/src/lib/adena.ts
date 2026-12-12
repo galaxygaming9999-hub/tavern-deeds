@@ -1,6 +1,8 @@
 // Minimal Adena wallet bridge: connect, read the address, and send GNOT to the
 // game wallet with one approval. Adena injects window.adena.
 
+import { config } from './config'
+
 type AdenaResponse<T> = { status: 'success' | 'failure'; code: number; message?: string; data: T }
 
 type Adena = {
@@ -26,7 +28,7 @@ export function hasAdena(): boolean {
 
 export async function connectAdena(): Promise<{ address: string; chainId: string }> {
   const a = window.adena
-  if (!a) throw new Error('Adena is not installed. Get it at adena.app, or use the faucet instead.')
+  if (!a) throw new Error('Adena is not installed. Get it at adena.app' + (config.faucet ? ', or use the faucet instead.' : '.'))
   await a.AddEstablish('Tavern Deeds')
   const acc = await a.GetAccount()
   if (acc.status !== 'success') throw new Error(acc.message ?? 'Adena did not share an account.')

@@ -12,6 +12,11 @@ export function realGameURL(): string {
   return location.pathname
 }
 
+/** This page on the other network: mainnet with ?net=mainnet, testnet without. */
+export function otherNetworkURL(): string {
+  return location.pathname + (config.mainnet ? '' : '?net=mainnet')
+}
+
 /** The demo's address: this page with ?demo. */
 export function demoURL(): string {
   return location.pathname + '?demo'
@@ -166,6 +171,16 @@ export const ChainTicker = forwardRef<HTMLDivElement, { ticker: Ticker; txs: Tra
           <Stat wide label="avg confirm" value={avg === null ? '–' : avg.toFixed(1) + 's'} />
         </div>
         <Pips txs={txs} />
+        {!config.demo && (
+          <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-[11px]">
+            <span className="text-muted-foreground">
+              <span className={cn('pixel', config.mainnet ? 'text-destructive' : 'text-amber')}>{config.networkName}</span> · {config.coins}
+            </span>
+            <a href={otherNetworkURL()} className="font-extrabold text-amber underline-offset-2 hover:underline">
+              {config.mainnet ? 'Switch to testnet' : 'Play on mainnet'}
+            </a>
+          </div>
+        )}
         {config.demo && (
           <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-1.5 text-[11px]">
             <span className="text-muted-foreground">

@@ -29,11 +29,11 @@ const STEPS: Step[] = [
         {config.demo ? (
           <p>
             This is the <b>demo</b>: a simulated chain in your browser with pretend GNOT, playing by the realm's rules. In the real game
-            every move is a <b>real transaction</b> on the Gno.land testnet.
+            every move is a <b>real transaction</b> on Gno.land.
           </p>
         ) : (
           <p>
-            Everything you do here is a <b>real transaction</b> on the Gno.land testnet. You'll watch each one land, block by block.
+            Everything you do here is a <b>real transaction</b> on the {config.networkName}{config.mainnet ? ', paid in real GNOT' : ''}. You'll watch each one land, block by block.
           </p>
         )}
       </>
@@ -127,10 +127,10 @@ const STEPS: Step[] = [
         )}
         <p>
           The game makes a wallet that lives in this browser and signs your moves itself, so there's <b>no pop-up on every tap</b>. Fund it once
-          from Adena or the testnet faucet. Cash out back to Adena whenever you like.
+          from Adena{config.faucet ? ' or the testnet faucet' : ' or any Gno wallet'}. Cash out back to Adena whenever you like.
         </p>
         <p>
-          <b>Back up its key</b> from the wallet screen: clearing your browser data deletes it. This runs on testnet GNOT: it's a game, not an
+          <b>Back up its key</b> from the wallet screen: clearing your browser data deletes it. {config.mainnet ? 'This is mainnet: moves spend real GNOT.' : 'This runs on testnet GNOT.'} It's a game, not an
           investment.
         </p>
       </>

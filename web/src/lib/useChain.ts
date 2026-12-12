@@ -33,6 +33,9 @@ export type Session = {
 const MAX_TXS = 40
 
 /** Everything the game reads from the chain, polled, plus the game wallet. */
+/** Shown when the chain answers but has no village at the realm's path. */
+export const NOT_HERE = `The village isn't open on ${config.networkName} yet. Check back soon, or play on the testnet meanwhile.`
+
 export function useChain() {
   const [board, setBoard] = useState<BoardState | null>(null)
   const [player, setPlayer] = useState<PlayerState | null>(null)
@@ -88,7 +91,9 @@ export function useChain() {
       setGameTx(total)
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const m = e instanceof Error ? e.message : String(e)
+      // the chain answered, but the realm isn't there (or isn't enabled yet)
+      setError(/InvalidPkgPath|InvalidFile|not found|unknown package|no such package/i.test(m) ? NOT_HERE : m)
     }
   }, [])
 

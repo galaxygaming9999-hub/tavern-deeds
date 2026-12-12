@@ -115,7 +115,7 @@ func renderHome() string {
 	}
 	out += "**Name your price. Pay " + taxPct() + " of it a day in tax. Anyone can buy you out.** Every coin of tax goes to the gnomes who hold a lot, and every tend in the last day adds to a lot's share, up to double for " + ufmt.Sprintf("%d", FullCareTends) + " tends a minute or more apart.\n\n"
 	if WebAppURL != "" {
-		out += button(WebAppURL, "Play the village", "warning") + " "
+		out += button(playURL(), "Play the village", "warning") + " "
 	}
 	out += button(base()+":how", "How it works", "outline") + "\n\n"
 	out += "## World " + strconv.Itoa(worldNum()) + "\n\n"
@@ -343,6 +343,25 @@ func shareLine(p *Plot, h int64) string {
 // WebAppURL is the playable web client. Empty hides the link.
 const WebAppURL = "https://tavern-deeds.vercel.app"
 
+// onMainnet is true on Gno.land mainnet, where GNOT is real money.
+func onMainnet() bool { return runtime.ChainID() == "gnoland-1" }
+
+// playURL opens the web client on the network this realm runs on.
+func playURL() string {
+	if onMainnet() {
+		return WebAppURL + "/?net=mainnet"
+	}
+	return WebAppURL
+}
+
+// networkNote says which network this is and what the coins are.
+func networkNote() string {
+	if onMainnet() {
+		return "_Runs on Gno.land mainnet: every move spends real GNOT. It is a game, not an investment._\n"
+	}
+	return "_Runs on the Gno.land testnet with test GNOT. It is a game, not an investment._\n"
+}
+
 const (
 	SuggestedClaimPrice  int64 = 5_000_000 // what the claim link pre-fills
 	SuggestedDepositDays int64 = 3         // days of tax the links pre-fill as deposit
@@ -379,9 +398,9 @@ func renderHow() string {
 	out += "Price high and you pay more tax. Price low and someone takes your lot. Find the balance.\n\n"
 	out += "Tend your lot to grow its crop, from bare soil to a golden harvest. Leave it a day and it wilts.\n\n"
 	if WebAppURL != "" {
-		out += button(WebAppURL, "Play the village", "warning") + "\n\n"
+		out += button(playURL(), "Play the village", "warning") + "\n\n"
 	}
-	out += "_Runs on the Gno.land testnet with test GNOT. It is a game, not an investment._\n"
+	out += networkNote()
 	return out
 }
 

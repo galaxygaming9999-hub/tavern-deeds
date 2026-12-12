@@ -98,7 +98,11 @@ async function render(path: string, realm = config.realm): Promise<string> {
     data: toBase64(realm + ':' + path),
   })
   const rb = r.response.ResponseBase
-  if (rb.Error) throw new Error(readLog(rb.Log) || 'The realm could not be read.')
+  if (rb.Error) {
+    // the chain has no package at this path (not deployed here, or not enabled yet)
+    if (/InvalidPkgPath|InvalidFile/.test(JSON.stringify(rb.Error) + (rb.Log ?? ''))) throw new Error('no such package')
+    throw new Error(readLog(rb.Log) || 'The realm could not be read.')
+  }
   return fromBase64(rb.Data ?? '')
 }
 
@@ -193,7 +197,7 @@ function fromBase64(b64: string): string {
 let pausedUntil = 0
 let backoff = 0
 
-export const BUSY = 'The testnet RPC is not answering right now (busy or rate-limited). The game will keep retrying.'
+export const BUSY = `The ${config.networkName} RPC is not answering right now (busy or rate-limited). The game will keep retrying.`
 
 /** Milliseconds until reads resume after the RPC refused us; 0 when all is well. */
 export function rpcPausedFor(): number {
