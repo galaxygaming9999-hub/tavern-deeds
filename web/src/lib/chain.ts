@@ -241,6 +241,51 @@ async function rpc<T>(method: string, params: Record<string, unknown>): Promise<
   return body.result as T
 }
 
+/** What the chain said about a transaction once its block was committed. */
+export type Committed = {
+  /** refused before reaching a block (bad sequence, too little for the fee): nothing ran */
+  checkError: string | null
+  height: number
+  gasUsed: number
+  /** the move ran in the block but failed (out of gas, refused by the realm) */
+  error: string | null
+  rawError?: string
+}
+
+/**
+ * Send signed transaction bytes and wait until their block is committed. The
+ * node answers the moment the block exists (or at once if it refuses the
+ * transaction), so a move shows as confirmed without polling for blocks.
+ * Throws only when the RPC could not be reached or did not answer in time:
+ * then the caller cannot tell whether the transaction arrived.
+ */
+export async function broadcastCommit(txBase64: string): Promise<Committed> {
+  const res = await fetch(config.rpc, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method: 'broadcast_tx_commit', params: { tx: txBase64 } }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (res.status === 429 || res.status >= 500) throw new Error(BUSY)
+  const body = await res.json()
+  if (body.error) throw new Error(String(body.error.data ?? body.error.message ?? 'RPC error'))
+  const r = body.result as {
+    check_tx: { ResponseBase: { Error: unknown; Log: string } }
+    deliver_tx: { ResponseBase: { Error: unknown; Log: string }; GasUsed: string }
+    height: string
+  }
+  if (r.check_tx.ResponseBase.Error)
+    return { checkError: r.check_tx.ResponseBase.Log || 'refused', height: 0, gasUsed: 0, error: null }
+  const d = r.deliver_tx
+  return {
+    checkError: null,
+    height: Number(r.height),
+    gasUsed: Number(d.GasUsed),
+    error: d.ResponseBase.Error ? readLog(d.ResponseBase.Log) : null,
+    rawError: d.ResponseBase.Error ? d.ResponseBase.Log : undefined,
+  }
+}
+
 export type BlockHead = { height: number; time: number; numTxs: number }
 
 /** The newest (up to) 20 block headers, oldest first, in one request. */

@@ -1,6 +1,6 @@
 import { GnoWallet, MsgCall, MsgSend, decodeTxMessages } from '@gnolang/gno-js-client'
 import { TransactionEndpoint, Tx } from '@gnolang/tm2-js-client'
-import { BUSY, hashTxBytes, isNetworkError, provider, readLog, rpcRefused } from './chain'
+import { BUSY, broadcastCommit, hashTxBytes, isNetworkError, provider, readLog, rpcRefused } from './chain'
 import { config } from './config'
 import { isSealed, openFromBrowser, sealForBrowser } from './keystore'
 
@@ -153,8 +153,13 @@ function fee(gas: number) {
 // for a new plot record; unused deposit is not taken.
 const MAX_DEPOSIT = '2000000ugnot'
 
+// At most this many moves wait on the RPC for their block at once; more
+// would hold open enough connections to stall the game's other reads.
+const MAX_COMMITS = 3
+
 export class TxEngine {
   private seq: bigint | null = null
+  private commits = 0
   private accNum: bigint | null = null
   private chain: Promise<unknown> = Promise.resolve()
   private nextId = 1
@@ -201,6 +206,39 @@ export class TxEngine {
   /** Raise a budget after running out of gas; the next confirmations bring it back down. */
   private raise(method: string, gas: number) {
     this.gas[method] = Math.min(gas, SIM_GAS)
+  }
+
+  /** Report a move sent with broadcastCommit once its block answers. */
+  private async awaitCommit(tx: TrackedTx, method: string, bytes: Uint8Array) {
+    const b64 = btoa(String.fromCharCode(...bytes))
+    try {
+      const r = await broadcastCommit(b64)
+      if (r.checkError) {
+        // refused before any block: nothing ran, and later moves signed after it are out of sequence
+        this.resync()
+        this.onChange({ ...tx, status: 'failed', error: explain(new Error(r.checkError)), doneAt: Date.now() })
+        return
+      }
+      if (r.gasUsed) this.learn(method, r.gasUsed)
+      if (r.rawError) this.learnFromError(method, r.rawError)
+      this.onChange({
+        ...tx,
+        status: r.error ? 'failed' : 'confirmed',
+        error: r.error ?? undefined,
+        height: r.height,
+        gasUsed: r.gasUsed,
+        doneAt: Date.now(),
+      })
+    } catch {
+      // No answer: the move may or may not have arrived. Send the same bytes
+      // the usual way (the chain keeps one copy) and let the block watcher
+      // confirm it, as it does every move.
+      try {
+        await this.wallet.sendTransaction(Tx.decode(bytes), TransactionEndpoint.BROADCAST_TX_SYNC)
+      } catch {
+        // already there, or unreachable: the watcher settles it either way
+      }
+    }
   }
 
   /** Forget the cached sequence, e.g. after a rejected transaction. */
@@ -273,8 +311,21 @@ export class TxEngine {
         if (used && used > 0) gas = Math.ceil(used * 1.3) + 200_000
       }
       const signed = await sign(gas)
-      const hash = await hashTxBytes(Tx.encode(signed).finish())
+      const bytes = Tx.encode(signed).finish()
+      const hash = await hashTxBytes(bytes)
       broadcasting = true
+      if (this.commits < MAX_COMMITS) {
+        // Send and let the RPC answer when the block holding it is committed,
+        // without waiting here: the next tap signs at once, and this one shows
+        // as confirmed the moment its block exists, not on the next look.
+        this.commits++
+        this.seq = seq + 1n
+        tx.hash = hash
+        tx.status = 'pending'
+        tx.sentAt = Date.now()
+        void this.awaitCommit(tx, method, bytes).finally(() => this.commits--)
+        return
+      }
       // A network error here may hide a broadcast that did arrive, so resend
       // the very same bytes: the chain either takes it or says it already has it.
       for (let i = 0; ; i++) {

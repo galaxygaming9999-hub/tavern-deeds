@@ -133,9 +133,23 @@ export function useChain() {
     }
   }, [address, refreshBoard])
 
+  // the latest refreshers, for upsert, which must keep one identity
+  const refreshers = useRef({ refreshBoard, refreshMe })
+  refreshers.current = { refreshBoard, refreshMe }
+  // set while the block watcher settles moves: it refreshes the board itself afterwards
+  const watching = useRef(false)
+
   const upsert = useCallback((tx: TrackedTx) => {
     const list = txsRef.current
     const i = list.findIndex((t) => t.id === tx.id)
+    // A move can be settled twice: by the RPC answering its broadcast and by
+    // the block watcher. The first word counts; later ones are ignored.
+    if (i >= 0 && (list[i].status === 'confirmed' || list[i].status === 'failed')) return
+    // Settled by the RPC's answer: show the move's effect now, not on the watcher's next look.
+    if (!watching.current && i >= 0 && list[i].status === 'pending' && tx.status === 'confirmed') {
+      void refreshers.current.refreshBoard()
+      void refreshers.current.refreshMe()
+    }
     const next = i >= 0 ? list.map((t) => (t.id === tx.id ? { ...t, ...tx } : t)) : [{ ...tx }, ...list].slice(0, MAX_TXS)
     txsRef.current = next
     setTxs(next)
@@ -228,6 +242,7 @@ export function useChain() {
                   const r = info.results[i]
                   if (r?.gasUsed) engine?.learn(tx.method, r.gasUsed)
                   if (r?.error) engine?.learnFromError(tx.method, r.rawError ?? r.error)
+                  watching.current = true
                   upsert({
                     ...tx,
                     status: r?.error ? 'failed' : 'confirmed',
@@ -236,6 +251,7 @@ export function useChain() {
                     gasUsed: r?.gasUsed,
                     doneAt: Date.now(),
                   })
+                  watching.current = false
                 })
                 seen = hh
               }
