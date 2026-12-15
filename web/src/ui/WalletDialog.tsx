@@ -301,7 +301,7 @@ export function WalletDialog({
               </a>
               <p className="text-xs text-muted-foreground">
                 <b className="text-foreground">One faucet visit is enough.</b> Ask for at least 5 GNOT: a lot costs about 1.3 GNOT to claim, and a
-                tend up to about 0.06 GNOT of gas, so 5 GNOT is a lot plus about 60 tends.
+                tend about 0.02 to 0.06 GNOT of gas, so 5 GNOT is a lot plus about 100 tends.
               </p>
               <p className="text-xs text-muted-foreground">
                 The faucet is run by the Gno testnet, not this game. If its captcha fails, reload the faucet page and try once more; your address
@@ -316,7 +316,7 @@ export function WalletDialog({
               ) : (
                 <p className="text-xs text-muted-foreground">
                   <b className="text-foreground">There's no faucet on mainnet.</b> Send GNOT from Adena or any Gno wallet to the address above. A lot
-                  costs about 1.3 GNOT to claim, and a tend up to about 0.06 GNOT of gas, so 5 GNOT is a lot plus about 60 tends.
+                  costs about 1.3 GNOT to claim, and a tend about 0.02 to 0.06 GNOT of gas, so 5 GNOT is a lot plus about 100 tends.
                 </p>
               )}
             </section>

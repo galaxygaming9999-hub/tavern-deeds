@@ -88,15 +88,17 @@ export function forgetKey() {
 // Starting gas budgets per action. Measured on a local chain, then given
 // headroom. The engine raises a budget whenever the chain reports more gas
 // used than this, so taps never need a simulation round-trip.
-// Tend is the fast tap, so it never waits for a simulation. Since v7 the
-// first tend in a block also settles every lot's tax: on Onyx with 62 lots a
-// plain tend uses about 10M and a settling one 20-45M, so it is budgeted at
-// 60M (0.06 GNOT a tap) to land the first time either way.
+// Tend is the fast tap, so it never waits for a simulation. The chain charges
+// the whole gas fee offered, not the gas used, so its budget follows what
+// recent tends really used (the largest of the last few, plus headroom) and
+// comes back down after a busy spell. Since v7 the first tend in a block also
+// settles every lot's tax: on Onyx with 62 lots a plain tend uses about 10M and
+// a settling one 20-45M; on mainnet, with a small village, about 11M.
 // Other actions are simulated first, which also turns a doomed move (lot
 // already taken, deposit too small) into a clear message with no fee spent;
 // these figures are only the fallback if simulation is unavailable.
 const GAS: Record<string, number> = {
-  Tend: 60_000_000,
+  Tend: 30_000_000,
   Buy: 30_000_000,
   SetPrice: 20_000_000,
   TopUp: 20_000_000,
@@ -109,20 +111,31 @@ const GAS: Record<string, number> = {
 }
 const NO_SIMULATE = new Set(['Tend', 'send'])
 const SIM_GAS = 100_000_000
-const HEADROOM = 1.4
-const GAS_STORAGE = 'tavern-deeds:gas'
+const HEADROOM = 1.5
+// how many recent confirmations each budget is based on
+const RECENT = 12
+// the smallest budget learning may set; below it a settling tend would run out
+const MIN_GAS = 8_000_000
+// Kept per chain: testnet and mainnet villages differ in size, so their gas does too.
+const GAS_STORAGE = 'tavern-deeds:gas-used:' + config.chainId
 
-/** Budgets raised on earlier visits, never below the defaults. */
-function learnedGas(): Record<string, number> {
+/** Gas recent confirmations of each action really used, from earlier visits. */
+function recentGas(): Record<string, number[]> {
   try {
     const raw = JSON.parse(localStorage.getItem(GAS_STORAGE) ?? '{}') as Record<string, unknown>
-    const out: Record<string, number> = {}
+    const out: Record<string, number[]> = {}
     for (const [k, v] of Object.entries(raw))
-      if (typeof v === 'number' && v > (GAS[k] ?? 0) && v <= SIM_GAS) out[k] = v
+      if (Array.isArray(v)) out[k] = v.filter((n): n is number => typeof n === 'number' && n > 0 && n <= SIM_GAS).slice(-RECENT)
     return out
   } catch {
     return {}
   }
+}
+
+/** The budget for an action: headroom over the most it used lately, or the default before any use. */
+function budgetFrom(method: string, used: number[] | undefined): number {
+  if (!used?.length) return GAS[method] ?? 20_000_000
+  return Math.min(SIM_GAS, Math.max(MIN_GAS, Math.ceil(Math.max(...used) * HEADROOM)))
 }
 
 /** Gas the chain says a transaction needed, from an out-of-gas error. */
@@ -161,12 +174,20 @@ export class TxEngine {
     this.seq = BigInt(acc.BaseAccount.sequence)
   }
 
-  private gas: Record<string, number> = { ...GAS, ...learnedGas() }
+  private used: Record<string, number[]> = recentGas()
+  private gas: Record<string, number> = Object.fromEntries(
+    Object.keys(GAS).map((k) => [k, budgetFrom(k, this.used[k])]),
+  )
 
-  /** Raise an action's budget after seeing what it really used. */
+  /** Set an action's budget from what its recent confirmations really used. */
   learn(method: string, used: number) {
-    const want = Math.ceil(used * HEADROOM)
-    if (want > (this.gas[method] ?? 0)) this.raise(method, want)
+    this.used[method] = [...(this.used[method] ?? []), used].slice(-RECENT)
+    this.gas[method] = budgetFrom(method, this.used[method])
+    try {
+      localStorage.setItem(GAS_STORAGE, JSON.stringify(this.used))
+    } catch {
+      // storage full or blocked: the budget still holds for this visit
+    }
   }
 
   learnFromError(method: string, raw: string): boolean {
@@ -177,14 +198,9 @@ export class TxEngine {
     return true
   }
 
-  /** Set a budget and remember it, so a reload does not relearn it the hard way. */
+  /** Raise a budget after running out of gas; the next confirmations bring it back down. */
   private raise(method: string, gas: number) {
     this.gas[method] = Math.min(gas, SIM_GAS)
-    try {
-      localStorage.setItem(GAS_STORAGE, JSON.stringify({ ...learnedGas(), [method]: this.gas[method] }))
-    } catch {
-      // storage full or blocked: the budget still holds for this visit
-    }
   }
 
   /** Forget the cached sequence, e.g. after a rejected transaction. */
