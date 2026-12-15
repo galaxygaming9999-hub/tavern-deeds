@@ -8,9 +8,15 @@ Paste each section into the matching DoraHacks field.
 
 **One-liner:** Name your price. Pay tax on it. Anyone can buy you out. A gnome village on Gno.land where every lot is held under a Harberger tax and every tap is a real transaction.
 
+**Details, first two lines** (the organizers' required format)
+
+Mainnet deployment link: https://gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7
+Mainnet realm or package path: gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7
+
 **Links**
 
-- Play: https://tavern-deeds.vercel.app
+- Play on mainnet: https://tavern-deeds.vercel.app/?net=mainnet
+- Play on the testnet: https://tavern-deeds.vercel.app
 - Try with no wallet (30 seconds): https://tavern-deeds.vercel.app/?demo
 - Realm on gnoweb: https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7
 - harberger package: https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
@@ -68,7 +74,7 @@ On the Onyx testnet, across v2, v4, v5, v6 and the live v7. The live realm carri
 
 ## Honest limits
 
-- It's testnet only. The game wallet's key is stored encrypted and locked to the browser, but the page uses it while the game is open, as any browser wallet does. Keep only test GNOT in it, and keep a copy of the private key the game shows you.
+- It runs on mainnet with real GNOT, and on the testnet with test GNOT. The game wallet's key is stored encrypted and locked to the browser, but the page uses it while the game is open, as any browser wallet does. Keep in it only what you'd spend on a game, and keep a copy of the private key the game shows you.
 - The faucet's captcha can be flaky. The `?demo` link needs nothing.
 - Each tend costs up to about 0.06 GNOT in gas: since v7 the first tend in a block settles every lot's tax, which costs several times a plain tap.
 - The village is still small: one world, a few active holders.

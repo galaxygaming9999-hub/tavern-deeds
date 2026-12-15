@@ -8,9 +8,12 @@ Tavern Deeds is a gnome village on Gno.land where land is held under a *Harberge
 
 Every move is a real Gno.land transaction: claiming, buying, tending your crop, collecting dividends. A live ticker shows each one land in a block, with its height, gas and confirm time. Tap fast and you are benchmarking the chain.
 
-> Built for the Gnome Tavern hackathon. Runs on the Gno.land testnet with test GNOT. It is a game, not an investment.
+> Built for the Gnome Tavern hackathon. Live on **Gno.land mainnet** (real GNOT) and on the Onyx testnet (test GNOT). It is a game, not an investment.
 
-- **Play:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
+- **Mainnet deployment link:** https://gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7
+- **Mainnet realm path:** `gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7` (with [harberger](https://gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1) and the [Signboard](https://gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/signboard), also on mainnet)
+- **Play on mainnet:** https://tavern-deeds.vercel.app/?net=mainnet (every move spends real GNOT)
+- **Play on the testnet:** https://tavern-deeds.vercel.app (also on GitHub Pages: https://galaxygaming9999-hub.github.io/tavern-deeds/)
 - **Try it with no wallet:** https://tavern-deeds.vercel.app/?demo (a simulated chain in your browser, with pretend GNOT)
 - **Realm on gnoweb:** https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7 (Onyx testnet). The whole village moved in from [v6](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v6), lots and lifetime record, which carries the record of every version before it, back to the first deploy, [v2](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v2); see [Upgrades](#upgrades) for why there are versions and what changed.
 - **harberger package on gnoweb:** https://onyx.testnets.gno.land/p/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/harberger/v1
@@ -27,7 +30,8 @@ Every move is a real Gno.land transaction: claiming, buying, tending your crop, 
 To check the real village without playing, open the [realm on gnoweb](https://onyx.testnets.gno.land/r/g19hrk47hvfctv67ra7k0sruaxgdv3qyk0zlze0h/village/tavern/v7), or run the verifier, which trusts nothing but the chain:
 
 ```sh
-node tools/verify-village.mjs
+node tools/verify-village.mjs            # Onyx testnet
+node tools/verify-village.mjs --mainnet  # Gno.land mainnet
 ```
 
 ## Played on chain
@@ -82,11 +86,11 @@ Price high and you pay more tax. Price low and someone takes your lot. The tax k
 
 The web app gives each player a key that lives in their browser and signs moves directly, so there is no wallet pop-up on every tap. It is an ordinary Gno.land address:
 
-- **Fund it** from Adena (one approval per transfer) or the faucet.
+- **Fund it** from Adena (one approval per transfer) or, on the testnet, the faucet. Mainnet has no faucet: send real GNOT from any Gno wallet.
 - **Cash out** everything to any address.
 - **Back up or restore** the key from the wallet panel.
 
-Testnet only. Clearing browser data deletes the key.
+Each network keeps its own game wallet. On mainnet keep in it only what you'd spend on a game. Clearing browser data deletes the key.
 
 ### How fast tapping works
 
@@ -320,7 +324,7 @@ A review in December 2026 found and fixed these:
 
 ## Honest limits
 
-- **Testnet only.** It runs on Onyx with test GNOT. It is a game, not an investment.
+- **Mainnet is real money.** The same realm runs on Gno.land mainnet, where moves spend real GNOT, and on the Onyx testnet with test GNOT. The mainnet village started empty: the testnet's lots and record stayed on the testnet. It is a game, not an investment.
 - **The game wallet signs from the browser** so taps need no pop-up. Its key is stored encrypted and locked to the browser, but while the game is open the page can use it, so a malicious browser extension could too, as with any browser wallet. Keep only testnet GNOT in it, and keep a copy of the private key: clearing browser data loses the wallet otherwise.
 - **Getting started needs test GNOT.** The faucet has a captcha that sometimes fails; one visit (at least 3 GNOT) covers a claim and many tends. The `?demo` link needs nothing.
 - **Every tend costs gas** (up to about 0.06 GNOT). That is the point, since each tap is a real transaction, but a long tending streak is not free. Since v7 the first tend in each block settles every lot's tax, which costs several times a plain tend; making that cheaper needs a new realm version.
