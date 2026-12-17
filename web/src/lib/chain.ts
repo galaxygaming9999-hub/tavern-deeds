@@ -166,10 +166,10 @@ export async function readPlayer(addr: string): Promise<PlayerState> {
   return { ...p, oldPending }
 }
 
-/** One address's lifetime earnings, from the realm alone (for leaderboards). */
-export async function readEarned(addr: string): Promise<number> {
-  if (config.demo) return simReads.player(addr).earned
-  return (JSON.parse(await render('api/player/' + addr)) as PlayerState).earned
+/** One address's lifetime earnings and tends, from the realm alone (for leaderboards). */
+export async function readLifetime(addr: string): Promise<{ earned: number; tends: number }> {
+  const p = config.demo ? simReads.player(addr) : (JSON.parse(await render('api/player/' + addr)) as PlayerState)
+  return { earned: p.earned, tends: p.tends }
 }
 
 export async function readBalance(addr: string): Promise<number> {
